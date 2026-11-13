@@ -1,0 +1,160 @@
+/* Sticker Pop (dark): the look for the whole suite. Ink outlines with a faint light rim, hard "sticker" shadows that
+   press down when tapped, a bright colour per game, the rounded Fredoka font (Baloo Bhaijaan 2 for Arabic).
+   Fonts are bundled in /fonts so it works with no internet. Loaded after each page's own styles; rules for a game's own
+   screen start with "body" so they win over the styles the game adds when it opens. */
+@font-face { font-family: Fredoka; font-weight: 500; font-display: swap; src: url(/fonts/fredoka-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: Fredoka; font-weight: 600; font-display: swap; src: url(/fonts/fredoka-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: Fredoka; font-weight: 700 900; font-display: swap; src: url(/fonts/fredoka-latin-700-normal.woff2) format('woff2'); }
+@font-face { font-family: Fredoka; font-weight: 700 900; font-display: swap; src: url(/fonts/baloo-bhaijaan-2-arabic-700-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: Fredoka; font-weight: 400 600; font-display: swap; src: url(/fonts/baloo-bhaijaan-2-arabic-600-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF; }
+/* A-dark · Sticker Pop, dark: ink outlines and hard shadows on a dark dotted background, bright sticker colours */
+:root { --bg:#1b1533; --panel:#2c2452; --panel-2:#352c62; --ink:#08051a; --line:#08051a; --text:#fff; --muted:#b9b0de; --accent:#ff4f8b; --good:#06d6a0; --bad:#ff5d73; --dark:#1a1030; }
+html, body { font-family: Fredoka, system-ui, sans-serif; font-weight: 500; background: var(--bg); color: var(--text); }
+body { background-image: radial-gradient(rgba(255,255,255,.07) 1.6px, transparent 1.7px); background-size: 22px 22px; }
+.btn { border: 2.5px solid var(--ink); border-radius: 16px; background: var(--panel-2); color: #fff; box-shadow: 0 4px 0 var(--ink); font-weight: 700; transition: transform .08s, box-shadow .08s; }
+.btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.btn.primary { background: var(--accent); color: #fff; }
+.btn.ghost { background: var(--panel); }
+h1 { font-size: 38px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; }
+h1 span { display: inline-block; color: var(--dark); background: #ffd23f; padding: 0 10px; border: 2.5px solid var(--ink); border-radius: 12px; transform: rotate(-2deg); box-shadow: 0 4px 0 var(--ink); margin-left: 4px; }
+.sub { color: var(--muted); font-size: 15px; margin-top: 10px; }
+label.cap { color: #fff; font-weight: 600; font-size: 14px; }
+input[type=text] { border: 2.5px solid var(--ink); border-radius: 16px; background: var(--panel); color: #fff; font-weight: 600; box-shadow: 0 3px 0 var(--ink); }
+input[type=text]:focus { border-color: #ffd23f; box-shadow: 0 3px 0 var(--ink); }
+input::placeholder { color: var(--muted); }
+.sec-h h3 { font-size: 23px; font-weight: 700; }
+.sec-h span { color: var(--muted); font-size: 13px; }
+.section { color: #fff; font-weight: 700; }
+/* game cards: bright stickers with ink text */
+.grid { gap: 14px; }
+.card { border: 2.5px solid var(--ink); border-radius: 22px; box-shadow: 0 5px 0 var(--ink); color: var(--dark); min-height: 150px; padding: 14px; gap: 2px; transition: transform .08s, box-shadow .08s; }
+.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
+.card.board { border-color: var(--ink); }
+.card .ic { font-size: 30px; width: 52px; height: 52px; display: grid; place-items: center; background: #fff; border: 2.5px solid var(--ink); border-radius: 15px; margin-bottom: 4px; }
+.card b { font-size: 19px; font-weight: 700; }
+.card small { color: inherit; opacity: .8; font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card .ppl { color: var(--dark); background: rgba(255,255,255,.7); border: 2px solid var(--ink); border-radius: 999px; padding: 2px 9px; align-self: flex-start; font-weight: 700; font-size: 11.5px; }
+.card[data-game=pong] { background: #4cc9f0; } .card[data-game=battleship] { background: #8b9bff; } .card[data-game=cornhole] { background: #ffb020; }
+.card[data-game=kithba] { background: #ff6b81; } .card[data-game=nukta] { background: #b388ff; } .card[data-game=connect4] { background: #ffd23f; }
+.card[data-game=quickdraw] { background: #ff9154; } .card[data-game=golf] { background: #4ade80; } .card[data-game=risk] { background: #2dd4bf; }
+/* big-screen blocks */
+.tvsec, .tvsec.nk, .tvsec.golf { border: 2.5px solid var(--ink) !important; box-shadow: 0 5px 0 var(--ink); border-radius: 22px; color: var(--dark); background: #ff6b81 !important; }
+.tvsec.nk { background: #b388ff !important; } .tvsec.golf { background: #4ade80 !important; }
+.tvsec h3 { font-size: 21px; font-weight: 700; } .tvsec .ar { opacity: 1; }
+.tvsec p, .tvsec.nk p, .tvsec .steps, .tvsec.nk .steps { color: var(--dark); font-size: 14px; }
+.tvsec .steps li { background: #fff; border: 2px solid var(--ink); font-weight: 600; color: var(--dark); }
+.tvsec .btn.primary, .tvsec.nk .btn.primary { background: var(--dark); color: #fff; border-color: var(--ink); }
+/* sheet */
+#sheetBack { background: rgba(5,3,15,.6); }
+#sheet { background: var(--panel); border: 2.5px solid var(--ink); border-bottom: 0; border-radius: 26px 26px 0 0; }
+#sheet .ic { font-size: 34px; width: 64px; height: 64px; display: grid; place-items: center; background: #4ade80; border: 2.5px solid var(--ink); border-radius: 18px; box-shadow: 0 4px 0 var(--ink); }
+#sheet h2 { font-size: 28px; font-weight: 700; margin-top: 12px; }
+#sheet p { color: var(--muted); font-size: 15px; }
+/* room */
+#bar { background: var(--panel); border-bottom: 2.5px solid var(--ink); }
+#bar .t { font-weight: 700; font-size: 18px; }
+#bar .code { border: 2px solid var(--ink); color: var(--dark); background: #ffd23f; font-weight: 700; border-radius: 10px; }
+#leave { box-shadow: 0 3px 0 var(--ink); }
+#panel { background: rgba(27,21,51,.97); color: #fff; }
+#panel h2 { font-size: 28px; font-weight: 700; }
+#panel .codeBig { font-size: 52px; font-weight: 700; color: #ffd23f; -webkit-text-stroke: 2.5px var(--ink); text-shadow: 0 5px 0 var(--ink); }
+#panel .link { color: var(--muted); }
+#panel li { border: 2.5px solid var(--ink); background: var(--panel); box-shadow: 0 3px 0 var(--ink); color: #fff; border-radius: 16px; font-weight: 600; }
+#panel li .tag { color: var(--muted); font-weight: 600; }
+#panel li .x { border: 2px solid var(--ink); color: #fff; background: var(--panel-2); }
+.gset h4 { color: #fff; font-size: 14px; }
+.gset button { border: 2.5px solid var(--ink); background: var(--panel-2); color: #fff; box-shadow: 0 3px 0 var(--ink); }
+.gset button.on { background: #ffd23f; color: var(--dark); }
+#panel .nk-cats h4 { color: #fff; font-size: 14px; }
+#panel .nk-cat { border: 2.5px solid var(--ink); background: var(--panel-2); color: #fff; box-shadow: 0 3px 0 var(--ink); }
+#panel .nk-cat.on { background: #b388ff; color: var(--dark); }
+#panel .nk-cat.adult.on { background: #ff6b81; color: var(--dark); }
+#panel .nk-catwarn { color: #ffcf6b; font-weight: 600; }
+.g-over .box { background: var(--panel); border: 2.5px solid var(--ink); box-shadow: 0 6px 0 var(--ink); border-radius: 24px; }
+#toast { background: #ffd23f; border: 2.5px solid var(--ink); box-shadow: 0 4px 0 var(--ink); color: var(--dark); font-weight: 700; }
+/* Nukta's phone screen in the same style */
+body .nk { background: #2a1857; background-image: radial-gradient(rgba(255,255,255,.07) 1.6px, transparent 1.7px); background-size: 22px 22px; color: #fff; font-family: Fredoka, system-ui; }
+body .nk .nk-top, body .nk .nk-sub { color: var(--muted); font-weight: 600; }
+body .nk .nk-top b { color: #fff; }
+body .nk .nk-bar { background: var(--panel-2); border: 2px solid var(--ink); height: 10px; border-radius: 6px; }
+body .nk .nk-q { background: #ffd23f; color: var(--dark); border: 2.5px solid var(--ink); box-shadow: 0 6px 0 var(--ink); font-weight: 700; border-radius: 22px; }
+body .nk .nk-q small { color: var(--dark); opacity: .7; }
+body .nk .nk-input input { background: var(--panel); color: #fff; border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink); font-weight: 600; }
+body .nk .nk-btn { background: var(--accent); color: #fff; border: 2.5px solid var(--ink); box-shadow: 0 4px 0 var(--ink); font-weight: 700; }
+body .nk .nk-btn.ghost { background: var(--panel); color: #fff; border: 2.5px solid var(--ink); }
+body .nk .nk-pl { background: var(--panel); border: 2px solid var(--ink); color: #fff; font-weight: 600; }
+body .nk .nk-pl.done { background: #ffd23f; color: var(--dark); }
+body .nk .nk-ans { border: 2.5px solid var(--ink); box-shadow: 0 5px 0 var(--ink); }
+/* a faint light rim just inside the ink outline, so dark stickers still read on the dark background */
+:root { --rim: inset 0 0 0 1.5px rgba(255,255,255,.16), inset 0 2px 0 rgba(255,255,255,.12); }
+.btn, .btn.ghost { box-shadow: 0 4px 0 var(--ink), var(--rim); }
+.btn:active { box-shadow: 0 1px 0 var(--ink), var(--rim); }
+.btn.primary { box-shadow: 0 4px 0 var(--ink), inset 0 0 0 1.5px rgba(255,255,255,.28), inset 0 2px 0 rgba(255,255,255,.25); }
+input[type=text], body .nk .nk-input input { box-shadow: 0 3px 0 var(--ink), var(--rim); }
+input[type=text]:focus { box-shadow: 0 3px 0 var(--ink), inset 0 0 0 1.5px rgba(255,210,63,.5); }
+#panel li, .gset button, #panel .nk-cat, body .nk .nk-pl, body .nk .nk-btn.ghost, #leave { box-shadow: 0 3px 0 var(--ink), var(--rim); }
+.gset button.on, #panel .nk-cat.on, body .nk .nk-pl.done { box-shadow: 0 3px 0 var(--ink), inset 0 0 0 1.5px rgba(255,255,255,.35); }
+#sheet { box-shadow: var(--rim); }
+.g-over .box { box-shadow: 0 6px 0 var(--ink), var(--rim); }
+/* the bright stickers get a softer white rim too */
+.card, .tvsec, .tvsec.nk, .tvsec.golf, body .nk .nk-q { box-shadow: 0 5px 0 var(--ink), inset 0 0 0 2px rgba(255,255,255,.3) !important; }
+.card:active { box-shadow: 0 1px 0 var(--ink), inset 0 0 0 2px rgba(255,255,255,.3) !important; }
+
+/* ---------- Kithba: keeps its Bahraini red, in sticker form ---------- */
+body .kb { background-color: #6e0a1a; background-image: radial-gradient(rgba(255,255,255,.07) 1.6px, transparent 1.7px), linear-gradient(180deg, #8d0b1a, #4a0612); background-size: 22px 22px, 100% 100%; font-family: Fredoka, system-ui; }
+body .kb .kb-q, body .kb .kb-card { border: 2.5px solid var(--ink); box-shadow: 0 6px 0 var(--ink), inset 0 0 0 2px rgba(255,255,255,.3); border-radius: 22px; font-weight: 600; }
+body .kb .kb-card .ans { font-weight: 700; }
+body .kb .kb-input input { background: rgba(0,0,0,.28); border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink), var(--rim); font-weight: 600; }
+body .kb .kb-input input:focus { border-color: #ffd23f; }
+body .kb .kb-btn { border: 2.5px solid var(--ink); box-shadow: 0 4px 0 var(--ink), var(--rim); font-weight: 700; }
+body .kb .kb-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+body .kb .kb-btn.red { background: var(--accent); }
+body .kb .kb-btn.ghost { background: rgba(0,0,0,.25); border: 2.5px solid var(--ink); }
+body .kb .kb-chip, body .kb .kb-cat, body .kb .kb-pl { border: 2px solid var(--ink); background: rgba(0,0,0,.28); box-shadow: 0 3px 0 var(--ink), var(--rim); font-weight: 600; }
+body .kb .kb-cat.on { background: #ff6b81; color: var(--dark); }
+body .kb .kb-pl.done { background: #ffd23f; color: var(--dark); }
+body .kb .kb-opt { border: 2.5px solid var(--ink); background: rgba(0,0,0,.28); box-shadow: 0 4px 0 var(--ink), var(--rim); border-radius: 18px; font-weight: 700; }
+body .kb .kb-opt.sel { background: #ffd23f; color: var(--dark); border-color: var(--ink); }
+body .kb .kb-brow, body .kb .kb-aw div { border: 2px solid var(--ink); background: rgba(0,0,0,.28); box-shadow: 0 3px 0 var(--ink), var(--rim); }
+body .kb .kb-brow.me { outline: 0; background: #ffd23f; color: var(--dark); }
+body .kb .kb-brow.me .plus { color: #0a7a45; }
+body .kb .kb-mult { border: 2px solid var(--ink); background: #ffd23f; color: var(--dark); }
+body .kb .kb-bar { background: rgba(0,0,0,.3); border: 2px solid var(--ink); height: 10px; border-radius: 6px; }
+body .kb .kb-qcat { background: rgba(0,0,0,.3); border: 2px solid var(--ink); }
+
+/* ---------- the TV lobby (QR join card and player slots) ---------- */
+body .tvl-join { border: 3px solid var(--ink); box-shadow: 0 10px 0 var(--ink), inset 0 0 0 2px rgba(0,0,0,.06); }
+body .tvl-slot { border: 3px solid var(--ink); box-shadow: 0 6px 0 var(--ink), inset 0 0 0 2px rgba(255,255,255,.25); }
+body .tvl-slot.empty { border: 3px dashed rgba(255,255,255,.2); box-shadow: none; }
+
+/* ---------- Golf: sticker controls over the course ---------- */
+body .gf { font-family: Fredoka, system-ui; }
+body .gf .gf-clubs button { border: 2.5px solid var(--ink); background: var(--panel); box-shadow: 0 3px 0 var(--ink), var(--rim); font-weight: 700; }
+body .gf .gf-clubs button.on { background: #ffd23f; color: var(--dark); }
+body .gf .gf-clubs { padding-bottom: 8px; }
+body .gf .gf-swing { border: 2.5px solid var(--ink); background: var(--accent); color: #fff; box-shadow: 0 4px 0 var(--ink), inset 0 0 0 1.5px rgba(255,255,255,.28); font-weight: 700; }
+body .gf .gf-swing:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+body .gf .gf-btns button { border: 2.5px solid var(--ink); background: var(--panel); box-shadow: 0 3px 0 var(--ink), var(--rim); }
+body .gf .gf-lie, body .gf .gf-toast { border: 2px solid var(--ink); background: rgba(44,36,82,.92); box-shadow: 0 3px 0 var(--ink), var(--rim); font-weight: 600; }
+body .gf .gf-meter { border: 2.5px solid var(--ink); box-shadow: 0 4px 0 var(--ink), var(--rim); }
+body .gf .gf-card { background: rgba(14,10,30,.88); }
+body .gf .gf-box, body .gf-tv .gf-box { background: var(--panel); border: 2.5px solid var(--ink); box-shadow: 0 6px 0 var(--ink), var(--rim); border-radius: 24px; }
+body .gf .gf-box .sub { color: var(--muted); }
+body .gf .gf-tbl th, body .gf .gf-tbl td { border-bottom-color: rgba(255,255,255,.1); }
+body .gf .gf-tbl .b2 { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px #ffd23f; }
+body .gf .gf-tbl tr.me td { background: rgba(255,210,63,.14); }
+body .gf .gf-act button { border: 2.5px solid var(--ink); background: var(--accent); color: #fff; box-shadow: 0 4px 0 var(--ink), inset 0 0 0 1.5px rgba(255,255,255,.28); font-weight: 700; }
+body .gf .gf-act button.ghost { background: var(--panel-2); color: #fff; border: 2.5px solid var(--ink); box-shadow: 0 4px 0 var(--ink), var(--rim); }
+body .gf canvas.gf-mini { border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink), inset 0 0 0 1.5px rgba(255,255,255,.3); }
+body .gf .gf-dist { border: 2px solid var(--ink); background: rgba(44,36,82,.92); }
+body .gf-tv { font-family: Fredoka, system-ui; }
+
+/* ---------- Cornhole: sticker score bar and panels over the yard ---------- */
+body .ch { font-family: Fredoka, system-ui; }
+body .ch .ch-hud { background: var(--panel); border-bottom: 2.5px solid var(--ink); }
+body .ch .ch-pl b { font-weight: 700; }
+body .ch .ch-bags i { outline: 1.5px solid var(--ink); }
+body .ch .ch-traj, body .ch .ch-tally { background: rgba(44,36,82,.94); border: 2.5px solid var(--ink); box-shadow: 0 5px 0 var(--ink), var(--rim); border-radius: 18px; }
+body .ch .ch-cam { background: var(--panel); border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink), var(--rim); font-weight: 700; }
+body .ch .ch-hs .tk i { border: 2px solid var(--ink); }
+body .ch .ch-status, body .ch .ch-call { font-weight: 700; }

@@ -1,0 +1,17 @@
+# Render Blueprint: Render reads this when you choose New -> Blueprint and pick this repository.
+# It creates one free web service in Frankfurt (closest to the Gulf) and asks you for the admin PIN.
+services:
+  - type: web
+    name: game-night
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: ADMIN_PIN
+        sync: false   # Render asks for this value: a 6-digit PIN for the /admin question editor
+      - key: NODE_VERSION
+        value: "22"

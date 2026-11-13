@@ -1,0 +1,5 @@
+node_modules/
+# saved data: keep your own questions, never the admin PIN or the play history
+data/*
+!data/kithba-questions.json
+!data/nukta-prompts.json

@@ -1,0 +1,249 @@
+# LAN Game Night
+
+Party and board games for everyone on the same Wi-Fi. One computer hosts; everyone else opens a link on their phone. Nothing to install on the phones, and no internet needed once it's running.
+
+### Party games
+
+| Game | Players | How you play on a phone |
+|---|---|---|
+| 🏓 **Table Tennis** | 2 | Drag to move your paddle, tap to serve. Swing into the ball to smash, slide sideways to curve it. First to 11. |
+| ⚓ **Battleship** | 2 | Tap a ship, tap where it goes, tap it again to rotate (or Shuffle). Then tap the enemy grid to fire. |
+| 🎯 **Cornhole** (3D) | 2 | Set the **height** on the slider (low and flat skids along the board and shoves other bags; high drops steeply and sticks), then pull back on the bag and release: further = harder, sideways = aim. The **trajectory indicator** shows the start of your throw's real flight path: the arc's shape is the height, and it grows longer and turns from green to yellow to red the harder you pull. There are no numbers; you learn the feel. Hole = 3, board = 1, points cancel each round, first to 21 (or the length the host picked: to 11, or 4 or 8 rounds). 🔍 Board flips to a close-up camera to study the lip before you throw. |
+| 🔴 **Connect Four** | 2 | Tap a column to drop a disc. Four in a row wins. |
+| 🤠 **Quick Draw** | 2–8 | Wait for green, then tap first. Tapping early (or on the yellow fake-out) sits you out for the round. First to 5 (the host can pick 3, 5, 7 or 10). |
+| 🤥 **Kithba** (كذبة) | 2–8 | Fibbage-style bluffing with true facts, in 10 categories (Bahrain, Hollywood, Bollywood, TV series, animated films, football, car logos, geography, proverbs, general trivia). Everyone types a believable lie for the blank, then picks the real answer from all the lies. **+1000** for finding the truth, **+500** for every friend who falls for your lie. 2 rounds of 3 questions by default (the host picks 1–4); every round after the first is ×2, then one **Final Kithba** at ×3. Stuck? **🎲 Lie for me**. ❤️ the funniest lies for the "lie of the game" award. |
+| 😂 **Nukta** (نكتة) | 3–8 | Quiplash-style. Answer two prompts with the funniest thing you can think of; each prompt goes to two players and everyone else votes head to head. Points split by vote share, sweep every vote for a **NUKTA!** bonus. 2 rounds by default (the host picks 1–4); every round after the first is ×2, then **The Last Nukta**: everyone answers one prompt, 3 votes each. Best on a TV. |
+| ⛳ **Golf** | 1–8 | Nine holes (or a 3-hole **Wild Three**), solo or together. Tap to aim, pick a club, press **Swing** and tap to stop the meter. Everyone plays their own ball on the same course at their own pace; the scorecards fill in live, and the TV shows the leaderboard. Computer golfers can join. |
+
+### Board games
+
+| Game | Players | Notes |
+|---|---|---|
+| 🌍 **Risk** | 2–6 (humans + computer) | Classic world domination, modelled on Risk: Global Domination's Classic mode: 42 territories, standard continent bonuses (Asia 7, Europe/N. America 5, Africa 3, S. America/Australia 2), automatic setup, reinforce → attack (roll or ⚡ blitz) → move in → one fortify along your own territories. Progressive cards (4, 6, 8, 10, 12, 15, +5…), +2 for owning a pictured territory, forced trade at 5 cards, eliminate someone to take their cards. The host taps **🤖 Add computer player** to fill seats; if a person leaves mid-game the computer takes over their armies (and anyone who joins can take the seat back). Pinch to zoom, drag to pan, tap a territory to act. Works in portrait; landscape shows the whole world with controls on the side. |
+
+## Run it
+
+The host computer needs **Node.js 18+** (nodejs.org). No `npm install`; there are no dependencies.
+
+- **Windows:** double-click `start.bat`
+- **Mac / Linux:** `./start.sh`
+
+It prints a **Same network** address like `http://192.168.1.23:3000`. Open that on each phone.
+
+**Phones can't connect?** Close the game and double-click `nettest.bat`. It checks your network profile and firewall, tells you which address to use, and gives you a test page to open on the phone.
+
+## Hosting it online (free, on Render)
+
+Lets people play from anywhere, not just on your Wi-Fi. Nothing in the game needs changing: it uses whatever address it's opened at for links and the QR code.
+
+1. **Put the code on GitHub** (a private repository). `.gitignore` keeps `data/admin.json` and the play history out; your own questions (`data/kithba-questions.json`, `data/nukta-prompts.json`) can go up.
+2. **Create the server on Render from the blueprint.** Sign up at render.com with **Sign in with GitHub**, then *New → Blueprint*, pick the repository and press *Apply*. `render.yaml` sets everything (free plan, Frankfurt, `npm install` / `npm start`); Render only asks you for **`ADMIN_PIN`**: type a 6-digit PIN for `/admin`.
+   (Without the blueprint: *New → Web Service*, pick the repository, region Frankfurt, instance type Free, add the `ADMIN_PIN` environment variable.)
+3. **Deploy.** After a minute or two you get an address like `https://game-night-xxxx.onrender.com`. Share it; the room codes and QR codes work as usual. Every push to GitHub redeploys it by itself.
+
+What the free plan means:
+- **It sleeps after 15 minutes with nobody connected.** The first person to open it afterwards waits about a minute while it wakes. Games in progress keep it awake.
+- **Changes made online don't last.** Questions added in `/admin`, and the "recently played" memory, are lost whenever it sleeps or restarts. Edit questions on your laptop copy and upload the two `data` files again; Render redeploys by itself.
+- **Fast action games feel slower than on Wi-Fi.** Every move goes to Frankfurt and back (roughly 0.1 s from the Gulf). Turn-based games (Kithba, Nukta, Golf, Battleship, Risk, Connect Four) are unaffected; Table Tennis and Cornhole will feel a little laggy. The free server is also small (a tenth of a CPU): fine for a game night, not for many rooms at once.
+- **Anyone with the address can open it.** Rooms still need their code, and `/admin` always asks for the PIN online.
+- **Updating:** upload the changed files to the same GitHub repository; Render picks them up and redeploys.
+
+## Look and feel
+
+The whole suite uses one style, **Sticker Pop (dark)**, in `public/theme.css`: dark dotted background, ink outlines with a faint light rim, hard shadows that press down when tapped, one bright colour per game, the rounded Fredoka font (Baloo Bhaijaan 2 for Arabic). The fonts are bundled in `public/fonts` (SIL Open Font License), so it works with no internet. Kithba keeps its Bahraini red and Nukta its purple, in the same sticker style. The admin pages keep their plain look.
+
+## Playing
+
+- Pick a game → **Quick match** (joins anyone waiting for that game) or **Private room** (gives a 4-letter code to share). Open tables also show on the home screen.
+- 2-player games start as soon as the second person joins. Quick Draw, Kithba, Nukta, Golf and Risk have a lobby; the 👑 host taps **Start**.
+- **Game length:** in games that have rounds, the host picks how long a game lasts. They choose it in the lobby, or on the end screen before *Play again* or *Rematch*. Everyone else, and the TV, sees the choice. It can't be changed mid-game.
+
+  | Game | Choice | Default |
+  |---|---|---|
+  | Kithba | 1–4 rounds of 3 questions, then the Final | 2 rounds (7 questions) |
+  | Nukta | 1–4 head-to-head rounds, then The Last Nukta | 2 rounds |
+  | Quick Draw | first to 3, 5, 7 or 10 round wins | 5 |
+  | Cornhole | first to 21 or 11, or 4 or 8 rounds (highest score wins; extra rounds if level) | first to 21 |
+  | Golf | 9 holes or the Wild Three (3 holes); today's course, random, or a venue | 9 holes, today's course |
+
+  In Cornhole the host picks it while waiting for the opponent.
+- Extra people who join a full game watch, and take the next free seat.
+- Turn your sound on; every game has sound and most vibrate on Android.
+
+## Kithba: the Bahraini Fibbage
+
+- **235 questions in 10 categories**, all true, and every answer screen links the source it was checked against:
+  - 🦪 **Bahrain** (39): pearl divers, Dilmun, the causeway, Gergaoon and Hiya Biya, the F1 track, halwa, the Tree of Life…
+  - 🎬 **Hollywood** (29), 🎥 **Bollywood** (26), 📺 **TV series** (26) and 🧸 **Animated** (21): one question for each of the 20 biggest titles in each category, from "Avengers", "Titanic" and "The Godfather" to "Jawan", "Stree 2" and "Sholay", "Squid Game", "Adolescence" and "Breaking Bad", and "Frozen", "Coco" and "Spider-Verse". Plus the original behind-the-scenes questions ("Jaws", "Psycho", "DDLJ", "Friends"…).
+  - ⚽ **Football** (18): World Cup stories, Messi, Ronaldo, Pelé, Maradona, Leicester's 5,000-1 title, and Bahrain's first Gulf Cup.
+  - 🚗 **Car logos** (22): what the badges really mean (Alfa Romeo's serpent, Subaru's stars, BMW's "propeller", Ferrari's horse, Koenigsegg's ghost…).
+  - 🌍 **Geography** (18), 📜 **Proverbs** (18, English and Arabic) and 💡 **General trivia** (18).
+- **Pick the categories:** in the lobby the host (VIP) taps the category chips to switch them on or off. Everyone else, and the TV, sees the choice. It can be changed again on the end screen before "Play again". If the chosen categories have fewer than 7 questions, the game tops up from the others and the lobby says so. Each question shows its category.
+- IMDb doesn't allow automated reading, so the film and TV facts were checked against Fandom wikis and Wikipedia plot sections (for what happens on screen), and studio pages, Netflix and fact-check sites (for behind-the-scenes facts). The link on each answer is the page that was actually checked.
+- Questions saved or exported before the split (category "Movies & TV") load as Hollywood.
+- **Show it on a TV, Jackbox-style:** in the lobby, open the link it shows (`…/?room=CODE&tv=1`) on a laptop or smart-TV browser. That screen joins as a big display and never takes a player seat.
+- You can't sneak the real answer in as your lie (or something too close, like "747" or "fiberglass"); identical lies are merged and both authors score.
+- The host can **⏭ skip the wait** if someone's gone quiet; timers keep it moving anyway (60 s to lie, 30 s to choose).
+- Questions don't repeat until the bank runs out, across rooms and restarts (see *No repeats* below).
+
+### Multiplayer Kithba on a TV (Jackbox-style)
+
+1. On the computer plugged into the TV (or any laptop), open the game and tap **Show Kithba on this screen** in the red *Multiplayer Kithba* box. Bookmark `http://localhost:3000/?screen=kithba` to skip that step.
+2. The screen shows the Kithba logo, a **QR code**, the address and a 4-letter **room code**. Players scan the QR with their phone camera (or type the address), enter their name and tap **Play**.
+3. The **first phone in is the VIP** ⭐ and gets an **Everybody's in** button. Everyone else just waits. The screen shows who has joined.
+4. Questions, answers, reveals and scores play out on the TV; phones are the controllers. When everyone leaves, the screen goes back to its lobby with the same code for the next group.
+
+Notes:
+- The QR always points at this computer's **Wi-Fi address**, even if the screen was opened as `localhost`. If the computer has more than one network (Ethernet + Wi-Fi, a VPN), tap **Try another address** under the QR until phones can connect.
+- Refreshing the TV page rejoins the same room. **Full screen** is in the top corner.
+- Phones and the TV must be on the same Wi-Fi. Guest networks often block devices from seeing each other.
+
+### Add your own questions (admin page)
+
+Open **`/admin`** on the host (there's also a link at the bottom of the home page).
+
+- **On the host computer:** `http://localhost:3000/admin` — no PIN needed.
+- **From a phone or another laptop:** use the address the host window prints, e.g. `http://192.168.1.23:3000/admin`, and enter the **PIN** shown in the host window. The PIN is saved in `data/admin.json`; delete that file to get a new one (or set `ADMIN_PIN`). Eight wrong PINs lock that device out for a minute.
+
+What you can do there:
+
+- **Add a question:** pick a category (or leave it as "Your questions", which shows up as its own category in the lobby), write a true fact, tap **Insert blank** where the answer goes, give the real answer, any other spellings to accept, and at least 3 fake answers. A live preview shows how it looks in the game, it warns you if a fake answer is too close to the truth or the answer gives itself away, and **Try a lie** tells you whether players would be allowed to type something. Tick **Final Kithba** for your best ones. Arabic works too.
+- **Edit / delete** your questions (delete asks for a second tap).
+- **Switch questions off** — yours or any built-in one.
+- **Built-in + mine** or **Only mine**. With fewer than 7 of your own, a game uses all of yours first (your Final-marked one as the Final Kithba) and tops up with switched-on built-ins.
+- **Backup:** export your questions to a file and import them on another machine.
+
+### No repeats (Kithba and Nukta)
+
+Questions and prompts are drawn at random, and nothing repeats until everything switched on has been played: in any room, on any night, even after the server restarts. What's been played is saved in `data/play-history.json`.
+
+- When everything has been played, the ones played longest ago come back first, so last night's questions are the last to return.
+- Ordinary rounds save the questions marked for the final (Final Kithba / Last Nukta) for later finals, so the finale isn't the first thing to repeat.
+- The admin page shows how many have been played, e.g. *🔁 40 of 235 questions in play have been played*. **Start fresh** makes them all count as unplayed again, which is handy when you have new players. Kithba and Nukta keep separate counts.
+
+Your questions are saved in `data/kithba-questions.json` next to the game, so they survive restarts. New questions can come up in the very next game — no restart needed.
+
+## Nukta: the Quiplash-style one
+
+**Nukta** (نكتة, "a joke") is for 3–8 players. It's best on a TV: tap **Show Nukta on this screen** under *Big-screen games*, or bookmark `http://localhost:3000/?screen=nukta`. It works the same way as Multiplayer Kithba: scan the QR, the first phone in is the VIP. It also works phones-only from the Nukta card.
+
+- **Rounds 1 and 2:** everyone gets 2 prompts on their phone, and each prompt goes to exactly 2 players. Write something funny (45 characters max), or tap **🛟 Safety quip** if you're stuck.
+- **Head to head:** each prompt is shown with its two answers. Everyone else votes for the funnier one, and so do watchers and computer players. The authors stay anonymous until the votes are in.
+- **Points:** each matchup is worth 1,000 (2,000 in round 2), split by vote share. The winner gets +100. Winning every vote (with at least 2 votes) is a **NUKTA!** and earns +250. Identical answers are a **JINX**: no points. If only one of the two answered, that player wins by default (+500).
+- **The Last Nukta:** everyone answers the same prompt and gets 3 votes to hand out (never to their own). Each vote is worth 300.
+- At the end: awards for most NUKTAs, most votes, most wins and "played it safe", plus the answer of the game.
+- **Computer players:** the VIP can add them to reach 3 players. They answer with safety quips and vote at random, so they make up the numbers but they aren't funny.
+- **240 original prompts in 5 categories.** The VIP taps the category chips in the lobby (or on the end screen before *Play again*); the TV and the other phones show what's on. Prompts don't repeat until all of them have been played (see *No repeats* below).
+  - 😂 **Classic** (120): everyday and Gulf-flavoured.
+  - 🙊 **No offense** (30): about the people playing, in the style of *No Offense* and *The Votes Out*. `{name}` becomes someone in the room, never one of the two people answering it: *"The first rule of Yusuf's house"*.
+  - 🃏 **Fill the blank** (30): a sentence with a gap, *Cards Against Humanity*-style but family-friendly: *"Plot twist: the butler was _____ all along."*
+  - ⚡ **Quick wits** (30): tiny prompts that want a one- to three-word answer: *"A three-word horror story"*.
+  - 🌶️ **Spicy (adults)** (30): exes, funerals, in-laws, getting fired. Ruder and darker, but no slurs, sex or religion. **Off by default**, and a game never borrows a Spicy prompt to top up a short category unless the VIP switched it on. When it's on, the lobby says so on every screen.
+  - If the chosen categories run short, prompts from the other (non-Spicy) categories are mixed in and the lobby says so.
+
+### Add your own prompts (admin page)
+
+Open **`/admin/nukta`**, or switch between **Kithba questions** and **Nukta prompts** at the top of the admin page. It uses the same PIN as the Kithba admin, and no PIN is needed on the host computer.
+
+- **Add a prompt:** write the prompt (120 characters max) and, optionally, two **safety quips**. Those are what the 🛟 button types for a stuck player and what computer players answer. Without them a generic answer is used. A live preview shows the prompt and two answers as they'll look in the game. It flags duplicates (yours or built-in) and anything too long.
+- Pick a **category** for each prompt (it's *Your prompts* otherwise), and tick **Last Nukta** for the prompts you want in the final round.
+- Write **{name}** in a prompt and the game swaps in a player's name, like the *No offense* prompts.
+- **Edit / delete / switch off** your prompts. You can also switch off any built-in ones.
+- **Built-in + mine** or **Only mine**. With 240 built-ins, a few of yours mixed in will rarely come up. Use *Only mine* to guarantee them.
+  - Games use your prompts first and top up with switched-on built-ins only when they run out.
+  - A prompt is never used twice in one game.
+  - Your prompts come back round in the next game before any built-in is used.
+- **Backup:** export to a file and import elsewhere. A Kithba file can't be imported as Nukta prompts by mistake, and vice versa.
+
+Saved in `data/nukta-prompts.json`.
+
+## Golf
+
+A daily nine-hole golf game in the style of browser golf like Daily Holes: same mechanics, same kinds of venues and hazards.
+
+**Two views** (🗺️ / 🎥 switches; the phone remembers your choice):
+- **3D, behind the ball** (the default): shaped ground with banks, a raised tee and green, bunkers and water dug in, trees, mountains, sea and sky for each venue. The camera follows the ball in flight. A mini-map in the corner shows the whole hole, your ball, the other golfers and the line of your shot.
+- **Map:** the whole hole from above. Drag to look around, pinch or ＋/－ to zoom.
+
+**Detail level:** phones with 4 CPU cores or less (or 3 GB memory or less) start in low detail: fewer trees and grass clumps, a coarser ground mesh, smaller shadows, no anti-aliasing. If your first shot's flight stutters (under about 20 fps), the game drops to low detail by itself and remembers it on that phone. If the browser can't do WebGL, you get the map view.
+
+**Playing a shot**
+- **Aim (3D):** tap the course (or the mini-map) where you want to go. Drag sideways to turn the aim, up and down to make it longer or shorter (half a yard per pixel). A touch that starts while the score card is closing or a new hole is appearing is ignored, so a double tap on *Next hole* can't move your aim. Dots arc to where a **full swing** lands (before wind). If your target is shorter than that, it shows as an orange marker labelled with its distance and the full-swing carry (e.g. *90 yd · full 131*). 🎯 puts the aim back on the default line. Trees between the camera and the ball are hidden (the ball flies over them; trees only matter where it lands).
+- **Aim (map):** drag to look around the hole, tap the course where you want to go. The line and a ring show where a full swing of the club lands (before wind).
+- The club is picked for the distance; tap another club to override. Over water (crossings) it picks one that carries the gap at about 90%, so it doesn't take a perfect swing.
+- **Clubs** (full, pure strike): Driver 278, 3 wood 243, 5 wood 221, 4 iron 199, 6 iron 179, 8 iron 156, Wedge 131 yd.
+- **Swing meter:** press **Swing**, then tap anywhere to stop it. It always moves at the same speed. When your target is shorter than a full swing, an **orange mark** on the meter shows where to stop for it (allowing for roll: about the club's roll, twice that on the green). The power comes from the moment your finger touches, so a busy phone doesn't make shots stronger (a tap made in time still counts even if the phone handles it after the bar reaches the top).
+  - Gold band (94.5–100%): **pure**. Up to 8% further and much straighter.
+  - Green (72–94.5%): **solid**.
+  - Below 72%: a controlled part swing. Stop at half for about half the distance.
+  - Red (past 100%): **overswing**. Little extra distance, and the ball curves.
+- **The lie** changes the next shot: rough 84% distance and a wider spread, deep rough 62%, bunker and leaf piles 70% (and never more than 160 yd), cart path 92%, bridge 94%.
+- **Rollout** depends on where it lands: green and cart path about twice the fairway, the bridge more, rough under a quarter, deep rough a tenth, sand almost nothing. A clean strike rolls further; a soft one stops sooner.
+- **Wind:** one per hole, shown as an arrow and mph. About 0.4% carry per mph into or with the wind (a tailwind also adds roll), and a crosswind pushes the ball sideways.
+- **On the green the hole is over:** inside the **gold ring** is one putt, inside the **pale ring** two, anywhere else on the green three. The rings are smaller on sloping greens. Roll it in (or dunk it) to hole out.
+- Water and lava cost a stroke and a drop on playable ground. Trees stop the ball in the deep rough. If you haven't finished after par + 3 shots, you pick up and score par + 4.
+
+**Venues**
+- 🌲 **Pine Forest:** tall pines both sides, leaf piles on the fairway, woodland lakes, and a 🐿️ squirrel that runs off with balls in its patch.
+- 🌊 **Coastal Links:** sea down one side, sandy dunes, island greens, crossings, and a 🐦 gull.
+- ⛰️ **Highland Peaks:** high ground on one side (the ball rolls away from it), kick boulders, and a 🦫 marmot.
+- 🌋 **Volcanic Island:** black rock, glowing lava pools, basalt rocks that kick the ball on, and a 🦀 crab.
+- 🎃 **Spooky Forest:** the pine forest at dusk, a lake and a haunted mansion, jack-o'-lanterns that kick the ball on, and a 👻 ghost that carries balls to its crypt in the deep rough.
+
+**Obstacles any venue can have:** the **burn** (a diagonal river, sometimes with a bridge), **crossings** (a whole hole played island to island over water; a ball in the water is replayed from where you hit it), the **gust** (a band of fast air drawn as moving streaks; it bends a low ball, and a high one flies over it), **island greens** (with a drop zone), the **portal** (a ball that stops on the teal satellite green comes out beside the pin), the **arm** (a red bar sweeping in front of the green that flings the ball away), and **cart paths** (land on one and it runs a long way).
+
+**Settings** (the host, in the lobby or before *Play again*):
+- **Holes:** 9, or the **Wild Three** (3 holes, at most one obstacle).
+- **Course:** *Today's* (made from the date, so everyone playing today gets the same holes and wind, in any room), *Random*, or a random course at the venue you pick.
+
+**Together:** everyone plays the same course at their own pace. Other golfers on your hole show as coloured balls, and you watch their shots fly. 📋 opens the scorecard. The host can end the round early. Open `http://localhost:3000/?screen=golf` (or **Show Golf on this screen**) on a TV for a live leaderboard.
+
+## Cornhole physics (what "3D" means here)
+
+Regulation sizes: 2×4 ft board, top 4" high at the front and 12" at the back, 6" hole centred 9" from the top, front edge 27 ft from the foul line, 6"×6" bags. Each bag is simulated as a soft cushion (a 4×4 grid of linked particles), so it can:
+
+- **hang on the lip** — it only drops when enough of it is over the hole,
+- **be pushed in** — a low, flat throw that hits a hanging or blocking bag can knock it into the hole (even an opponent's: that's 3 for them),
+- **stack** on another bag, and **knock** bags off the board,
+- **hang off an edge** — if it touches the grass it doesn't count and is cleared, as are bags that hit the ground before the board.
+
+**The throw:** power is the release speed (about 14–32 mph) and height is the release angle (12°–60°), so the same pull at a different height lands somewhere else, just like a real throw. The very flattest throws are knock-shots that skid right off the back unless something stops them. A small random wobble means no two throws are identical. The side-view indicator draws only the first part of the real flight path, so you still have to judge the landing yourself.
+
+The host computer runs the physics on a background thread and sends every phone the same recorded motion, so everyone sees the identical throw.
+
+## Fairness on Wi-Fi
+
+- The host runs every game, so phones can't cheat (Battleship never sends your enemy's ship positions to your phone).
+- **Timing is judged on each phone**, not by the server, so a slightly slower Wi-Fi connection doesn't cost you. Quick Draw times your reaction from the moment *your* screen turns green.
+- The trade-off: someone with browser dev tools could fake their timing. This is for friends on a LAN, not a tournament.
+
+## Files
+
+- `server.js`: web server, rooms, seats, spectators
+- `games/*.js`: rules for each game (one file each, no networking inside); `cornhole-physics.js` is the bag/board simulation
+- `public/vendor/three.module.min.js`: three.js (MIT, see `three.LICENSE.txt`) for the 3D cornhole view, served locally
+- `public/`: the phone app (`shell.js` is the menu/lobby; `public/games/*.js` draws each game)
+- `nettest.js` / `nettest.bat`: connection doctor
+- `games/kithba-questions.js`, `games/kithba-questions-more.js`, `games/kithba-categories.js`: the built-in questions (Bahrain, then the other categories), with sources
+- `games/nukta.js`, `games/nukta-prompts.js`, `games/nukta-prompts-more.js`, `games/nukta-categories.js`: Nukta rules, prompts and categories
+- `games/bank-store.js`, `games/nukta-store.js`, `public/admin-nukta.html`: your Nukta prompts and their admin page (Kithba's store uses the same base)
+- `games/golf.js`, `games/golf-course.js`, `public/games/golf.js`: golf rules and multiplayer, the course generator and shot physics, the phone screen (HUD, input, the map view)
+- `public/games/golf3d.js`, `public/games/golf-paint.js`: the 3D view (ground shape, scenery, camera) and the painted course texture it and the mini-map use
+- `public/screen-lobby.js`: the shared big-screen lobby (QR code, room code, player slots)
+- `games/kithba-store.js`, `admin.js`, `public/admin.html`: your questions, the admin API and page
+- `public/vendor/qrcode.js`: QR code generator (Kazuhiko Arase, MIT) for the big-screen lobby
+- `data/` (created on first run): your questions, what's been played, and the admin PIN — back this folder up if you care about your questions
+- `test/`: `npm test` (Node 22+) runs 125 rule, physics, AI, admin and multiplayer tests
+
+## Adding a game
+
+Write `games/yourgame.js` exporting `meta` and `create(room)` returning `{ seatsChanged, message, view, tick? }`, a matching `public/games/yourgame.js` that calls `GN.register('yourgame', (root, api) => ...)`, then add both to `server.js` and `index.html`. `connect4.js` is the simplest to copy from.
+
+## Known limits
+
+- Table Tennis is top-down arcade style: no ball height or table bounce.
+- Cornhole bags don't flip over or roll; a bag that drops in the hole is counted when it's mostly below the board surface.
+- Risk computer players are solid but not expert: they focus a continent, attack with an advantage, and fortify their borders. Steam's extra modes (capitals, fog of war, blizzards, turn timers) aren't included yet.
+- Kithba is English with Bahraini touches; the question text isn't translated to Arabic yet.
+- Trusted networks only: no accounts or encryption. Don't expose it to the internet.
+- Guest, office or hotel Wi-Fi often blocks phone-to-laptop traffic. Use home Wi-Fi or a phone hotspot.

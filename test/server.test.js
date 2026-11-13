@@ -1,0 +1,729 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const net = require('net');
+const { encodeFrame, FrameParser, acceptKey } = require('../ws');
+const { createGameServer, cleanName, GAMES } = require('../server');
+
+test('websocket accept key and framing', () => {
+  assert.equal(acceptKey('dGhlIHNhbXBsZSBub25jZQ=='), 's3pPLMBiTxaQ9kYGzzhZRbK+xOo=');
+  for (const n of [0, 125, 126, 65535]) {
+    const p = new FrameParser(1 << 20);
+    const out = p.push(encodeFrame('x'.repeat(n), 1, true));
+    assert.equal(out[0].payload.length, n);
+  }
+  assert.throws(() => new FrameParser().push(encodeFrame('y'.repeat(70000), 1, true)), /too large/);
+  assert.equal(cleanName('<b>hi</b>'), 'bhi/b');
+});
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+async function startServer(opts = {}) {
+  // every test server gets its own throwaway data folder (questions, admin PIN)
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gn-test-'));
+  const g = createGameServer({ dataDir, ...opts });
+  await new Promise((r) => g.server.listen(0, '127.0.0.1', r));
+  const close = g.close;
+  return { ...g, port: g.server.address().port, url: `http://127.0.0.1:${g.server.address().port}`,
+    close: async () => { await close(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+}
+
+function client(port) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  const inbox = [];
+  const waiters = [];
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    inbox.push(m);
+    if (inbox.length > 3000) inbox.splice(0, 1000);
+    for (const w of [...waiters]) if (w.pred(m)) { waiters.splice(waiters.indexOf(w), 1); w.resolve(m); }
+  };
+  return {
+    ws, inbox,
+    ready: new Promise((r, j) => { ws.onopen = r; ws.onerror = j; }),
+    send: (o) => ws.send(JSON.stringify(o)),
+    g: (o) => ws.send(JSON.stringify({ t: 'g', ...o })),
+    wait(pred, ms = 4000) {
+      for (let i = inbox.length - 1; i >= 0; i--) if (pred(inbox[i])) return Promise.resolve(inbox[i]);
+      return new Promise((resolve, reject) => {
+        const w = { pred, resolve };
+        waiters.push(w);
+        setTimeout(() => { const i = waiters.indexOf(w); if (i >= 0) { waiters.splice(i, 1); reject(new Error('timeout')); } }, ms);
+      });
+    },
+    next(pred, ms) { inbox.length = 0; return this.wait(pred, ms); },
+    latest(t = 'v') { for (let i = inbox.length - 1; i >= 0; i--) if (inbox[i].t === t) return inbox[i]; return null; },
+  };
+}
+
+async function pair(srv, game, n = 2) {
+  const cs = Array.from({ length: n }, () => client(srv.port));
+  await Promise.all(cs.map((c) => c.ready));
+  cs[0].send({ t: 'join', name: 'P0', mode: 'create', game });
+  const { code } = await cs[0].wait((m) => m.t === 'joined');
+  for (let i = 1; i < n; i++) {
+    cs[i].send({ t: 'join', name: 'P' + i, mode: 'code', code });
+    await cs[i].wait((m) => m.t === 'joined');
+  }
+  await cs[0].wait((m) => m.t === 'room' && m.members.length === n);
+  return { cs, code };
+}
+const closeAll = (cs) => cs.forEach((c) => c.ws.close());
+
+test('every game is listed and every page/script is served', async () => {
+  const srv = await startServer();
+  try {
+    const games = await (await fetch(srv.url + '/api/games')).json();
+    assert.deepEqual(games.map((g) => g.id).sort(), Object.keys(GAMES).sort());
+    const html = await (await fetch(srv.url + '/')).text();
+    for (const id of Object.keys(GAMES)) {
+      assert.ok(html.includes(`games/${id}.js`), `index loads ${id}`);
+      assert.equal((await fetch(`${srv.url}/games/${id}.js`)).status, 200);
+    }
+    assert.equal((await fetch(srv.url + '/shell.js')).status, 200);
+    const raw = await new Promise((resolve) => {
+      const s = net.connect(srv.port, '127.0.0.1', () => s.write('GET /../server.js HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'));
+      let d = ''; s.on('data', (c) => (d += c)); s.on('end', () => resolve(d));
+    });
+    assert.match(raw, /^HTTP\/1\.1 (403|404)/);
+  } finally { await srv.close(); }
+});
+
+test('quick match pairs players of the same game only', async () => {
+  const srv = await startServer();
+  try {
+    const cs = Array.from({ length: 4 }, () => client(srv.port));
+    await Promise.all(cs.map((c) => c.ready));
+    cs[0].send({ t: 'join', name: 'A', mode: 'quick', game: 'connect4' });
+    cs[1].send({ t: 'join', name: 'B', mode: 'quick', game: 'battleship' });
+    const a = await cs[0].wait((m) => m.t === 'joined');
+    const b = await cs[1].wait((m) => m.t === 'joined');
+    assert.notEqual(a.code, b.code);
+    cs[2].send({ t: 'join', name: 'C', mode: 'quick', game: 'connect4' });
+    assert.equal((await cs[2].wait((m) => m.t === 'joined')).code, a.code);
+    cs[3].send({ t: 'join', name: 'D', mode: 'quick', game: 'nope' });
+    assert.match((await cs[3].wait((m) => m.t === 'error')).msg, /Unknown/);
+    const list = await (await fetch(srv.url + '/api/rooms')).json();
+    assert.equal(list.length, 2);
+    closeAll(cs);
+  } finally { await srv.close(); }
+});
+
+test('connect four plays to a win over the network', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b] } = await pair(srv, 'connect4');
+    await a.wait((m) => m.t === 'v' && m.phase === 'play');
+    const moves = [[a, 0], [b, 6], [a, 1], [b, 6], [a, 2], [b, 6], [a, 3]];
+    for (const [c, col] of moves) {
+      c.g({ a: 'drop', col });
+      await a.next((m) => m.t === 'v' && m.board.some((x) => x >= 0) && m.last && m.last.col === col);
+    }
+    const end = await b.wait((m) => m.t === 'v' && m.phase === 'over');
+    assert.equal(end.winner, 0);
+    closeAll([a, b]);
+  } finally { await srv.close(); }
+});
+
+test('battleship never leaks the enemy fleet over the wire', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b] } = await pair(srv, 'battleship');
+    const va = await a.wait((m) => m.t === 'v' && m.phase === 'placing');
+    const vb = await b.wait((m) => m.t === 'v' && m.phase === 'placing');
+    assert.equal(va.my.ships.length, 5);
+    assert.equal(va.enemy.sunk.length, 0);
+    // A's entire message must not contain any of B's ship coordinates as ship objects
+    const bShips = JSON.stringify(vb.my.ships);
+    assert.ok(!JSON.stringify(va).includes(bShips));
+    a.g({ a: 'ready' }); b.g({ a: 'ready' });
+    const battle = await a.wait((m) => m.t === 'v' && m.phase === 'battle');
+    assert.equal(battle.turn, 0);
+    // A fires on a known B ship cell, sees hit; B sees the hit on its own fleet
+    const s = vb.my.ships[0];
+    a.g({ a: 'fire', x: s.x, y: s.y });
+    const after = await a.wait((m) => m.t === 'v' && m.last);
+    assert.equal(after.last.hit, true);
+    const bView = await b.wait((m) => m.t === 'v' && m.my.hits.length === 1);
+    assert.deepEqual(bView.my.hits[0], { x: s.x, y: s.y, hit: true });
+    closeAll([a, b]);
+  } finally { await srv.close(); }
+});
+
+test('quick draw: host starts, both play a round, round resolves', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b, c] } = await pair(srv, 'quickdraw', 3);
+    b.g({ a: 'start' }); // not host
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(a.latest().phase, 'lobby');
+    a.g({ a: 'start' });
+    await a.wait((m) => m.t === 'v' && m.phase === 'wait');
+    c.g({ a: 'tap' }); // false start
+    await a.wait((m) => m.t === 'v' && m.phase === 'go', 7000);
+    a.g({ a: 'tap', ms: 230 });
+    b.g({ a: 'tap', ms: 310 });
+    const res = await b.wait((m) => m.t === 'v' && m.phase === 'result');
+    assert.equal(res.result.rows[0].name, 'P0');
+    assert.equal(res.result.rows.find((r) => r.name === 'P2').fs, true);
+    closeAll([a, b, c]);
+  } finally { await srv.close(); }
+});
+
+test('cornhole: a full round over the network', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b] } = await pair(srv, 'cornhole');
+    await a.wait((m) => m.t === 'v' && m.phase === 'aim');
+    for (let i = 0; i < 8; i++) {
+      const v = a.latest();
+      const thrower = v.turn === 0 ? a : b;
+      thrower.g({ a: 'throw', p: 0.2, aim: 0 });
+      const fl = await b.next((m) => m.t === 'v' && m.phase === 'flying');
+      assert.ok(fl.last.frames.length >= 1, 'animation frames sent to every phone');
+      await a.next((m) => m.t === 'v' && (m.phase === 'aim' || m.phase === 'tally'), 8000);
+    }
+    const t = await b.wait((m) => m.t === 'v' && m.phase === 'tally');
+    assert.deepEqual(t.thrown, [4, 4]);
+    assert.ok(t.tally);
+    assert.equal(t.bags[0].p.length, 48, '16 particles per bag sent to phones');
+    closeAll([a, b]);
+  } finally { await srv.close(); }
+});
+
+test('cornhole: physics runs off the main thread (server keeps ticking during a throw)', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b] } = await pair(srv, 'cornhole');
+    const pg = await pair(srv, 'pong');
+    await a.wait((m) => m.t === 'v' && m.phase === 'aim');
+    const pong = pg.cs[0];
+    await pong.wait((m) => m.t === 'v' && m.st === 'serve');
+    a.g({ a: 'throw', p: require('../games/cornhole-physics').powerFor(180 + 0.46 * 360, 0.25), aim: 0, h: 0.25 });
+    await a.wait((m) => m.t === 'v' && m.phase === 'throwing', 2000);
+    pong.inbox.length = 0;
+    const t0 = Date.now();
+    await a.next((m) => m.t === 'v' && m.phase === 'flying', 8000);
+    const gap = Date.now() - t0;
+    const n = pong.inbox.filter((m) => m.t === 'v').length;
+    assert.ok(n >= Math.floor(gap / 1000 * 60 * 0.6), `pong kept streaming during the physics (${n} updates in ${gap} ms)`);
+    closeAll([a, b, ...pg.cs]);
+  } finally { await srv.close(); }
+});
+
+test('risk: host adds computer players, game runs, cards stay private, bots-only rooms close', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [host, guest] } = await pair(srv, 'risk');
+    guest.send({ t: 'bot', op: 'add' }); // not host: ignored
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(host.latest('room').members.length, 2);
+    host.send({ t: 'bot', op: 'add' });
+    const r = await host.wait((m) => m.t === 'room' && m.members.length === 3);
+    const bot = r.members.find((m) => m.bot);
+    assert.ok(bot && bot.seat >= 0 && /🤖/.test(bot.name));
+    host.send({ t: 'bot', op: 'add' }); host.send({ t: 'bot', op: 'remove', id: bot.id });
+    await host.wait((m) => m.t === 'room' && m.members.length === 3 && !m.members.some((x) => x.id === bot.id));
+    const room = [...srv.rooms.values()].find((x) => x.type === 'risk');
+    room.game.botDelay = 0.02;
+    host.g({ a: 'start' });
+    const v = await host.wait((m) => m.t === 'v' && m.players);
+    assert.equal(v.players.length, 3);
+    assert.equal(v.terr.length, 42);
+    // the computer plays its turns
+    const g = room.game;
+    for (let i = 0; i < 400 && !(g.isAI(g.cur)); i++) {
+      const me = g.cur, c = me === host.latest('room').members.find((x) => x.name === 'P0').seat ? host : guest;
+      const vv = c.latest();
+      if (vv.phase === 'reinforce') { if (vv.mustTrade) c.g({ a: 'trade', cards: vv.mySets[0] }); else c.g({ a: 'place', terr: vv.terr.findIndex((t) => t[0] === me), n: vv.remaining }); }
+      else c.g({ a: 'endTurn' });
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    const turn = g.turnNo;
+    await host.wait((m) => m.t === 'v' && m.turnNo > turn + 0, 8000);
+    // private cards: every view only lists your own
+    for (const c of [host, guest]) { const vv = c.latest(); assert.ok(Array.isArray(vv.myCards)); assert.ok(vv.players.every((p) => typeof p.cards === 'number')); }
+    // both humans leave: room must close even though a computer is still seated
+    closeAll([host, guest]);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal([...srv.rooms.values()].filter((x) => x.type === 'risk').length, 0);
+  } finally { await srv.close(); }
+});
+
+test('kithba: a question over the network, plus a watch-only TV screen', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b, c], code } = await pair(srv, 'kithba', 3);
+    const tv = client(srv.port); await tv.ready;
+    tv.send({ t: 'join', name: 'TV', mode: 'code', code, watch: true });
+    const r = await a.wait((m) => m.t === 'room' && m.members.length === 4);
+    const tvm = r.members.find((m) => m.name === 'TV');
+    assert.equal(tvm.seat, -1); assert.equal(tvm.tv, true);
+    const room = [...srv.rooms.values()].find((x) => x.type === 'kithba');
+    room.game.speed = 20;
+    a.g({ a: 'start' });
+    await a.wait((m) => m.t === 'v' && m.phase === 'lie', 5000);
+    a.g({ a: 'lie', text: 'one lie' }); b.g({ a: 'lie', text: 'two lie' }); c.g({ a: 'lie', text: 'three lie' });
+    const pv = await b.wait((m) => m.t === 'v' && m.phase === 'pick', 5000);
+    const tvv = await tv.wait((m) => m.t === 'v' && m.phase === 'pick', 5000);
+    assert.equal(tvv.playing, false);
+    assert.ok(tvv.options.every((o) => !o.mine));
+    for (const x of [a, b, c]) { const v = x.latest(); x.g({ a: 'pick', opt: v.options.find((o) => !o.mine).id }); }
+    const sv = await tv.wait((m) => m.t === 'v' && m.phase === 'scores', 10000);
+    assert.equal(sv.reveal[sv.reveal.length - 1].kind, 'truth');
+    assert.ok(sv.src.startsWith('https://'));
+    void pv;
+    // the TV never takes a seat, even when one frees up, and never becomes host
+    a.ws.close();
+    const r2 = await tv.wait((m) => m.t === 'room' && m.members.length === 3);
+    assert.equal(r2.members.find((m) => m.name === 'TV').seat, -1);
+    assert.notEqual(r2.host, tvm.id);
+    // when every real player has gone, the room closes and the TV is sent back
+    b.ws.close(); c.ws.close();
+    await tv.wait((m) => m.t === 'lobby', 3000);
+    assert.equal([...srv.rooms.values()].filter((x) => x.type === 'kithba').length, 0);
+    tv.ws.close();
+  } finally { await srv.close(); }
+});
+
+// ---------- Kithba question admin ----------
+async function adminCall(srv, method, p, body, pin) {
+  const res = await fetch(`${srv.url}/api/admin/${p}`, { method, headers: { 'Content-Type': 'application/json', ...(pin !== undefined ? { 'X-Admin-Pin': pin } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  let j = {}; try { j = await res.json(); } catch {}
+  return { status: res.status, ...j };
+}
+
+test('big screen (Jackbox-style): TV opens the room, first phone is VIP, room survives phones leaving', async () => {
+  const srv = await startServer();
+  try {
+    const info = await (await fetch(srv.url + '/api/info')).json();
+    assert.equal(info.port, srv.port);
+    assert.ok(Array.isArray(info.ips));
+    const qr = await fetch(srv.url + '/vendor/qrcode.js');
+    assert.equal(qr.status, 200);
+    const tv = client(srv.port), a = client(srv.port), b = client(srv.port), c = client(srv.port);
+    await Promise.all([tv.ready, a.ready, b.ready, c.ready]);
+    // only games with a big-screen mode can be hosted this way
+    tv.send({ t: 'join', name: 'TV', mode: 'screen', game: 'connect4' });
+    await tv.wait((m) => m.t === 'error');
+    tv.send({ t: 'join', name: 'TV', mode: 'screen', game: 'kithba' });
+    const { code } = await tv.wait((m) => m.t === 'joined');
+    let r = await tv.wait((m) => m.t === 'room' && m.members.length === 1);
+    assert.equal(r.screen, true);
+    assert.equal(r.host, null);
+    assert.equal(r.members[0].seat, -1);
+    assert.equal(r.members[0].tv, true);
+    // QR link: phone joins by code and becomes the VIP; quick match also lands in this room
+    a.send({ t: 'join', name: 'Ali', mode: 'code', code });
+    const aj = await a.wait((m) => m.t === 'joined');
+    b.send({ t: 'join', name: 'Bee', mode: 'quick', game: 'kithba' });
+    const bj = await b.wait((m) => m.t === 'joined');
+    assert.equal(bj.code, code);
+    r = await tv.wait((m) => m.t === 'room' && m.members.length === 3);
+    assert.equal(r.host, aj.you);
+    assert.equal(r.members.filter((m) => m.seat >= 0).length, 2);
+    // only the VIP can start, and the screen gets the game
+    b.g({ a: 'start' });
+    await new Promise((res) => setTimeout(res, 150));
+    assert.equal(tv.latest().phase, 'lobby');
+    a.g({ a: 'start' });
+    await tv.wait((m) => m.t === 'v' && m.phase === 'intro');
+    // everyone leaves: the room stays open for the next group, back in the lobby
+    a.ws.close(); b.ws.close();
+    r = await tv.wait((m) => m.t === 'room' && m.members.length === 1);
+    assert.equal(r.host, null);
+    assert.ok(srv.rooms.has(code));
+    await tv.wait((m) => m.t === 'v' && m.phase === 'lobby');
+    c.send({ t: 'join', name: 'Cee', mode: 'code', code });
+    const cj = await c.wait((m) => m.t === 'joined');
+    r = await tv.wait((m) => m.t === 'room' && m.members.length === 2);
+    assert.equal(r.host, cj.you);
+    // the screen leaving with nobody else there closes the room
+    c.ws.close();
+    await tv.wait((m) => m.t === 'room' && m.members.length === 1);
+    tv.ws.close();
+    for (let i = 0; i < 40 && srv.rooms.has(code); i++) await new Promise((res) => setTimeout(res, 25));
+    assert.ok(!srv.rooms.has(code));
+  } finally { await srv.close(); }
+});
+
+test('nukta over the network: big screen, VIP adds a computer player, prompts stay private', async () => {
+  const srv = await startServer();
+  try {
+    const tv = client(srv.port), a = client(srv.port), b = client(srv.port);
+    await Promise.all([tv.ready, a.ready, b.ready]);
+    tv.send({ t: 'join', name: 'TV', mode: 'screen', game: 'nukta' });
+    const { code } = await tv.wait((m) => m.t === 'joined');
+    a.send({ t: 'join', name: 'Ali', mode: 'code', code });
+    await a.wait((m) => m.t === 'joined');
+    b.send({ t: 'join', name: 'Bee', mode: 'code', code });
+    await b.wait((m) => m.t === 'joined');
+    a.g({ a: 'start' });                                   // only 2 players: refused
+    await a.wait((m) => m.t === 'toast' && /3 players/.test(m.msg));
+    b.send({ t: 'bot', op: 'add' });                       // only the VIP may add computer players
+    a.send({ t: 'bot', op: 'add' });
+    const r = await tv.wait((m) => m.t === 'room' && m.members.filter((x) => x.seat >= 0).length === 3);
+    assert.equal(r.members.filter((x) => x.bot).length, 1);
+    a.g({ a: 'start' });
+    await tv.wait((m) => m.t === 'v' && m.phase === 'intro');
+    a.g({ a: 'skip' });
+    const va = await a.wait((m) => m.t === 'v' && m.phase === 'write');
+    const vb = await b.wait((m) => m.t === 'v' && m.phase === 'write');
+    const vt = await tv.wait((m) => m.t === 'v' && m.phase === 'write');
+    assert.equal(va.tasks.length, 2);
+    assert.equal(vb.tasks.length, 2);
+    assert.equal(vt.tasks.length, 0, 'the TV is not a player');
+    for (const t of va.tasks) a.g({ a: 'answer', mi: t.mi, text: 'ALI-' + t.mi });
+    const va2 = await a.wait((m) => m.t === 'v' && m.phase === 'write' && m.tasks.every((t) => t.answer));
+    assert.ok(va2.tasks.every((t) => t.answer.startsWith('ALI-')));
+    const vb2 = await b.wait((m) => m.t === 'v' && m.phase === 'write' && m.players.find((p) => p.name === 'Ali').done);
+    assert.ok(!JSON.stringify(vb2).includes('ALI-'), 'Bee cannot see Ali\'s answers while writing');
+    for (const t of vb.tasks) b.g({ a: 'safety', mi: t.mi });
+    // the computer player answers on its own; voting starts once all three are in
+    const vote = await tv.wait((m) => m.t === 'v' && (m.phase === 'vote' || m.phase === 'result'), 8000);
+    assert.ok(vote.match && vote.match.q);
+    closeAll([tv, a, b]);
+  } finally { await srv.close(); }
+});
+
+test('kithba categories over the network: host picks, everyone sees it, the game follows it; admin lists categories', async () => {
+  const srv = await startServer();
+  try {
+    const list = await adminCall(srv, 'GET', 'questions');
+    assert.ok(list.categories.some((c) => c.id === 'hollywood') && !list.categories.some((c) => c.id === 'movies'));
+    assert.ok(list.builtIn.every((q) => q.cat));
+    const { cs: [a, b, c], code } = await pair(srv, 'kithba', 3);
+    b.g({ a: 'cats', cats: ['geography'] }); // not the host
+    a.g({ a: 'cats', cats: ['geography', 'proverbs'] });
+    const v = await c.wait((m) => m.t === 'v' && m.cats && !m.cats.all);
+    assert.deepEqual(v.cats.list.filter((x) => x.on).map((x) => x.id).sort(), ['geography', 'proverbs']);
+    const room = srv.rooms.get(code);
+    a.g({ a: 'start' });
+    await a.wait((m) => m.t === 'v' && m.phase === 'intro');
+    assert.ok(room.game.plan.every((p) => ['geography', 'proverbs'].includes(p.q.cat)));
+    a.g({ a: 'skip' });
+    const q = await b.wait((m) => m.t === 'v' && m.phase === 'lie');
+    assert.ok(['Geography', 'Proverbs'].includes(q.cat.name));
+    closeAll([a, b, c]);
+  } finally { await srv.close(); }
+});
+
+test('admin: page is served, PIN is required off the host computer, wrong PINs get locked out', async () => {
+  const srv = await startServer({ adminLocalBypass: false, adminPin: '246810' });
+  try {
+    const page = await fetch(srv.url + '/admin');
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /Kithba questions/);
+    assert.equal((await adminCall(srv, 'GET', 'whoami')).needPin, true);
+    assert.equal((await adminCall(srv, 'GET', 'questions')).status, 401);
+    assert.equal((await adminCall(srv, 'GET', 'questions', undefined, '000000')).status, 401);
+    const ok = await adminCall(srv, 'GET', 'questions', undefined, '246810');
+    assert.equal(ok.status, 200);
+    assert.equal(ok.builtIn.length >= 35, true);
+    for (let i = 0; i < 8; i++) await adminCall(srv, 'POST', 'login', {}, '111111');
+    const locked = await adminCall(srv, 'GET', 'questions', undefined, '246810');
+    assert.equal(locked.status, 429, 'locked out after repeated wrong PINs, even with the right one');
+  } finally { await srv.close(); }
+});
+
+test('admin: hosted online (behind a proxy on the same machine) the PIN is always needed', async () => {
+  const srv = await startServer({ adminPin: '135790' });
+  try {
+    const call = (p, h) => fetch(`${srv.url}/api/admin/${p}`, { headers: h }).then(async (r) => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
+    assert.equal((await call('whoami', { 'X-Forwarded-For': '203.0.113.9' })).needPin, true);
+    assert.equal((await call('questions', { 'X-Forwarded-For': '203.0.113.9' })).status, 401);
+    assert.equal((await call('questions', { Forwarded: 'for=203.0.113.9' })).status, 401);
+    assert.equal((await call('questions', { 'X-Forwarded-For': '203.0.113.9', 'X-Admin-Pin': '135790' })).status, 200);
+  } finally { await srv.close(); }
+});
+
+test('admin: on the host computer no PIN is needed; a PIN is generated and saved', async () => {
+  const srv = await startServer();
+  try {
+    assert.equal((await adminCall(srv, 'GET', 'whoami')).needPin, false);
+    assert.equal((await adminCall(srv, 'GET', 'questions')).status, 200);
+    assert.match(srv.adminPin, /^\d{6}$/);
+    const saved = JSON.parse(fs.readFileSync(path.join(srv.dataDir, 'admin.json'), 'utf8'));
+    assert.equal(saved.pin, srv.adminPin);
+  } finally { await srv.close(); }
+});
+
+test('admin: add, validate, edit, toggle, delete, mode, export/import — and it all persists', async () => {
+  const srv = await startServer();
+  try {
+    const bad = await adminCall(srv, 'POST', 'questions', { q: 'no blank', a: '', house: ['x'] });
+    assert.equal(bad.status, 400);
+    assert.ok(bad.errors.length >= 2);
+    const close = await adminCall(srv, 'POST', 'questions', { q: 'Mo drives a _____', a: 'Land Cruiser', house: ['landcruiser', 'Patrol', 'Tahoe', 'Prado'] });
+    assert.equal(close.status, 400);
+    assert.match(close.errors[0], /too close/);
+    const check = await adminCall(srv, 'POST', 'check', { q: 'Mo drives a _____', a: 'Land Cruiser', house: ['Patrol', 'Tahoe', 'Prado'], lie: 'land cruisers' });
+    assert.equal(check.lie.accepted, false);
+    const add = await adminCall(srv, 'POST', 'questions', { q: 'Mo drives a ___', a: 'Land Cruiser', alts: 'LC, cruiser', house: 'Patrol\nTahoe\nPrado\nRange Rover', final: true });
+    assert.equal(add.status, 200);
+    const id = add.q.id;
+    assert.equal(add.q.q, 'Mo drives a _____', 'short blanks are normalised');
+    assert.deepEqual(add.q.alts, ['LC', 'cruiser']);
+    assert.equal((await adminCall(srv, 'POST', 'questions', { q: 'Mo drives a _____', a: 'x', house: ['a', 'b', 'c'] })).status, 400, 'duplicates refused');
+    const ed = await adminCall(srv, 'PUT', 'questions/' + id, { q: 'Mo drives a white _____', a: 'Land Cruiser', house: ['Patrol', 'Tahoe', 'Prado'] });
+    assert.equal(ed.status, 200);
+    assert.equal(ed.q.id, id);
+    assert.equal((await adminCall(srv, 'POST', 'questions/dukhan/enabled', { on: false })).status, 200);
+    let all = await adminCall(srv, 'GET', 'questions');
+    assert.equal(all.builtIn.find((q) => q.id === 'dukhan').enabled, false);
+    assert.equal(all.custom[0].q, 'Mo drives a white _____');
+    // survives a restart
+    const reread = new (require('../games/kithba-store').Store)(srv.dataDir);
+    assert.equal(reread.data.custom.length, 1);
+    assert.ok(reread.data.disabled.includes('dukhan'));
+    // export -> import into a fresh store
+    const ex = await adminCall(srv, 'GET', 'export');
+    assert.equal(ex.questions.length, 1);
+    await adminCall(srv, 'DELETE', 'questions/' + id);
+    all = await adminCall(srv, 'GET', 'questions');
+    assert.equal(all.custom.length, 0);
+    const imp = await adminCall(srv, 'POST', 'import', { data: { questions: [...ex.questions, { q: 'broken' }] } });
+    assert.equal(imp.added, 1);
+    assert.equal(imp.skipped.length, 1);
+    const m = await adminCall(srv, 'POST', 'mode', { mode: 'mine' });
+    assert.equal(m.summary.mode, 'mine');
+    assert.match(m.summary.warning, /top up/);
+    assert.equal((await adminCall(srv, 'DELETE', 'questions/dukhan')).status, 404, 'built-ins can only be switched off, not deleted');
+    const huge = await fetch(srv.url + '/api/admin/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'x'.repeat(1100000) }).catch(() => ({ status: 413 }));
+    assert.equal(huge.status, 413);
+  } finally { await srv.close(); }
+});
+
+test('admin: games use your questions straight away (only-mine mode)', async () => {
+  const srv = await startServer();
+  try {
+    const mine = [];
+    for (let i = 0; i < 8; i++) {
+      const r = await adminCall(srv, 'POST', 'questions', { q: `Custom fact number ${i} is _____`, a: `answer${i}`, house: ['fake one', 'fake two', 'fake three'], final: i === 0 });
+      mine.push(r.q.id);
+    }
+    await adminCall(srv, 'POST', 'mode', { mode: 'mine' });
+    const { cs: [a, b] } = await pair(srv, 'kithba');
+    const room = [...srv.rooms.values()].find((x) => x.type === 'kithba');
+    room.game.speed = 20;
+    a.g({ a: 'start' });
+    const v = await a.wait((m) => m.t === 'v' && (m.phase === 'lie' || m.phase === 'intro') && m.q, 5000);
+    assert.match(v.q, /Custom fact number \d is _____/);
+    assert.ok(room.game.plan.every((p) => mine.includes(p.q.id)), 'every question in the game is one of yours');
+    assert.equal(room.game.plan[6].q.id, mine[0], 'your final-round question is used for the Final Kithba');
+    closeAll([a, b]);
+  } finally { await srv.close(); }
+});
+
+test('nukta admin: page served, same PIN, add/check/edit/toggle/delete/mode/export/import, and games use them', async () => {
+  const srv = await startServer({ adminLocalBypass: false, adminPin: '246810' });
+  try {
+    for (const p of ['/admin/nukta', '/admin/nukta/']) {
+      const html = await (await fetch(srv.url + p)).text();
+      assert.match(html, /Nukta prompts/);
+    }
+    assert.match(await (await fetch(srv.url + '/admin')).text(), /href="\/admin\/nukta"/, 'Kithba admin links to the Nukta admin');
+    const P = '246810';
+    assert.equal((await adminCall(srv, 'GET', 'nukta/questions')).status, 401, 'PIN required');
+    assert.equal((await adminCall(srv, 'GET', 'nukta/questions', undefined, '000000')).status, 401);
+    const list = await adminCall(srv, 'GET', 'nukta/questions', undefined, P);
+    assert.equal(list.status, 200);
+    assert.equal(list.builtIn.length, 240);
+    assert.ok(list.categories.some((c) => c.id === 'spicy') && list.categories.some((c) => c.id === 'roast'));
+    // dry-run check: errors, warnings, duplicates
+    const c1 = await adminCall(srv, 'POST', 'nukta/check', { q: 'A terrible name for a perfume' }, P);
+    assert.ok(c1.duplicate && c1.duplicate.builtIn);
+    const c2 = await adminCall(srv, 'POST', 'nukta/check', { q: 'Fine new prompt', safe: ['z'.repeat(50)] }, P);
+    assert.match(c2.errors[0], /45/);
+    // add
+    const add = await adminCall(srv, 'POST', 'nukta/questions', { q: 'What Mo really does at work', safe: ['Naps with his eyes open', 'Orders karak for everyone'], final: true }, P);
+    assert.equal(add.status, 200);
+    const id = add.q.id;
+    assert.equal((await adminCall(srv, 'POST', 'nukta/questions', { q: 'what mo REALLY does at work?' }, P)).status, 400, 'duplicate refused');
+    // editing keeps its own text from counting as a duplicate
+    assert.equal((await adminCall(srv, 'POST', 'nukta/check', { q: 'What Mo really does at work', id }, P)).duplicate, null);
+    const ed = await adminCall(srv, 'PUT', 'nukta/questions/' + id, { q: 'What Mo really does at work all day', safe: ['Naps with his eyes open'], final: true }, P);
+    assert.equal(ed.status, 200);
+    assert.equal(ed.q.q, 'What Mo really does at work all day');
+    assert.equal((await adminCall(srv, 'PUT', 'nukta/questions/n001', { q: 'Hacking a built-in prompt' }, P)).status, 400, 'built-ins cannot be edited');
+    assert.equal((await adminCall(srv, 'POST', 'nukta/questions/n001/enabled', { on: false }, P)).status, 200);
+    // Kithba and Nukta are separate banks
+    assert.equal((await adminCall(srv, 'GET', 'questions', undefined, P)).custom.length, 0);
+    assert.equal(srv.nuktaStore.data.custom.length, 1);
+    // export / import, and a Kithba file is refused
+    const ex = await adminCall(srv, 'GET', 'nukta/export', undefined, P);
+    assert.equal(ex.type, 'nukta-prompts');
+    const kx = await adminCall(srv, 'GET', 'export', undefined, P);
+    assert.equal((await adminCall(srv, 'POST', 'nukta/import', { data: kx }, P)).status, 400);
+    const imp = await adminCall(srv, 'POST', 'nukta/import', { data: { type: 'nukta-prompts', questions: [{ q: 'Imported prompt number one' }, { q: 'Imported prompt number two' }] } }, P);
+    assert.equal(imp.added, 2);
+    // persisted to disk
+    const reread = new (require('../games/nukta-store').Store)(srv.dataDir);
+    assert.equal(reread.data.custom.length, 3);
+    assert.ok(!reread.isEnabled('n001'));
+    // games use them straight away
+    await adminCall(srv, 'POST', 'nukta/mode', { mode: 'mine' }, P);
+    const cs = [client(srv.port), client(srv.port), client(srv.port)];
+    await Promise.all(cs.map((c) => c.ready));
+    cs[0].send({ t: 'join', name: 'A', mode: 'create', game: 'nukta' });
+    const { code } = await cs[0].wait((m) => m.t === 'joined');
+    for (const c of cs.slice(1)) { c.send({ t: 'join', name: 'B', mode: 'code', code }); await c.wait((m) => m.t === 'joined'); }
+    await cs[0].wait((m) => m.t === 'room' && m.members.length === 3);
+    cs[0].g({ a: 'start' });
+    await cs[0].wait((m) => m.t === 'v' && m.phase === 'intro');
+    const room = [...srv.rooms.values()].find((r) => r.type === 'nukta');
+    assert.equal(room.game.finalPrompt.id, id, 'your Last Nukta prompt is the final');
+    const r1 = room.game.cur.matches.map((m) => m.p.id);
+    assert.equal(r1.filter((x) => x.startsWith('c-')).length, 2, 'round 1 uses your other 2 prompts first, then tops up with built-ins');
+    assert.ok(!r1.includes('n001'), 'switched-off built-in not used');
+    // delete
+    assert.equal((await adminCall(srv, 'DELETE', 'nukta/questions/' + id, undefined, P)).status, 200);
+    assert.equal((await adminCall(srv, 'DELETE', 'nukta/questions/' + id, undefined, P)).status, 404);
+    closeAll(cs);
+  } finally { await srv.close(); }
+});
+
+test('table tennis still works inside the hub', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b] } = await pair(srv, 'pong');
+    await a.wait((m) => m.t === 'v' && m.st === 'serve');
+    b.g({ a: 'i', x: 990, y: 0 });
+    a.g({ a: 'serve' });
+    const s = await a.wait((m) => m.t === 'v' && m.sc[0] === 1, 6000);
+    assert.ok(s);
+    closeAll([a, b]);
+  } finally { await srv.close(); }
+});
+
+test('spectator promotion, host handover, empty room cleanup', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b, c] } = await pair(srv, 'connect4', 3);
+    const r = c.latest('room');
+    assert.equal(r.members.find((m) => m.name === 'P2').seat, -1);
+    a.ws.close();
+    const r2 = await c.wait((m) => m.t === 'room' && m.members.length === 2);
+    assert.equal(r2.members.find((m) => m.name === 'P2').seat, 0, 'spectator took the free seat');
+    assert.equal(r2.host, r2.members.find((m) => m.name === 'P1').id, 'host moved on');
+    await c.wait((m) => m.t === 'toast' && /seat/.test(m.msg));
+    b.ws.close(); c.ws.close();
+    await new Promise((res) => setTimeout(res, 150));
+    assert.equal(srv.rooms.size, 0);
+  } finally { await srv.close(); }
+});
+
+test('junk messages and bad game actions never crash the server', async () => {
+  const srv = await startServer();
+  try {
+    const cs = [];
+    for (const game of Object.keys(GAMES)) {
+      const { cs: pairCs } = await pair(srv, game);
+      cs.push(...pairCs);
+    }
+    const junk = ['nope', '{}', 'null', '[]', '{"t":"g"}', '{"t":"g","a":"fire","x":"zz"}', '{"t":"g","a":"move","i":99}',
+      '{"t":"g","a":"drop","col":-5}', '{"t":"g","a":"pass","to":"x"}', '{"t":"g","a":"kick","n":null}', '{"t":"g","a":"i","x":1e309}',
+      '{"t":"g","a":"tap","ms":-1}', '{"t":"g","a":"start"}', '{"t":"g","a":"rematch"}', 'x'.repeat(5000)];
+    for (const c of cs) for (const j of junk) c.ws.send(j);
+    for (const c of cs) { c.send({ t: 'ping', ts: 7 }); await c.wait((m) => m.t === 'pong'); }
+    closeAll(cs);
+  } finally { await srv.close(); }
+});
+
+test('load: 40 phones across all games', async () => {
+  const srv = await startServer();
+  try {
+    const all = [];
+    const ids = Object.keys(GAMES);
+    for (let i = 0; i < 8; i++) {
+      const { cs } = await pair(srv, ids[i % ids.length], i % ids.length >= 2 && ids[i % ids.length] !== 'connect4' ? 5 : 5);
+      all.push(...cs);
+    }
+    assert.equal(all.length, 40);
+    await Promise.all(all.map((c) => c.wait((m) => m.t === 'v')));
+    const t0 = Date.now();
+    await new Promise((r) => setTimeout(r, 1000));
+    // pong rooms stream at ~60 Hz; make sure the loop keeps up under load
+    const pongClient = all.find((c) => c.latest('room') && c.latest('room').game === 'pong');
+    pongClient.inbox.length = 0;
+    await new Promise((r) => setTimeout(r, 1000));
+    const n = pongClient.inbox.filter((m) => m.t === 'v').length;
+    assert.ok(n > 45, `pong updates per second under load: ${n}`);
+    void t0;
+    closeAll(all);
+  } finally { await srv.close(); }
+});
+
+test('game settings over the network: only the host, only valid choices, only between games; everyone sees them', async () => {
+  const srv = await startServer();
+  try {
+    const games = await (await fetch(srv.url + '/api/games')).json();
+    for (const id of ['kithba', 'nukta', 'quickdraw', 'cornhole']) assert.ok(games.find((g) => g.id === id).settings, `${id} declares a length setting`);
+    const { cs: [a, b, c], code } = await pair(srv, 'kithba', 3);
+    const room = srv.rooms.get(code);
+    assert.equal((await c.wait((m) => m.t === 'room')).settings.rounds, 2, 'default');
+    b.send({ t: 'set', key: 'rounds', v: 4 });                 // not the host: ignored
+    a.send({ t: 'set', key: 'rounds', v: 9 });                 // not an option: ignored
+    a.send({ t: 'set', key: 'nonsense', v: 1 });               // not a setting: ignored
+    a.send({ t: 'set', key: 'rounds', v: '3' });
+    const r = await c.wait((m) => m.t === 'room' && m.settings.rounds === 3);
+    assert.equal(r.settings.rounds, 3, 'everyone sees the new choice');
+    assert.equal(room.settings.rounds, 3);
+    a.g({ a: 'start' });
+    await a.wait((m) => m.t === 'v' && m.phase === 'intro');
+    assert.equal(room.game.plan.length, 10, '3 rounds of 3 + the final');
+    a.send({ t: 'set', key: 'rounds', v: 1 });                 // mid-game: refused with a message
+    await a.wait((m) => m.t === 'toast' && /between games/.test(m.msg));
+    assert.equal(room.settings.rounds, 3);
+    closeAll([a, b, c]);
+  } finally { await srv.close(); }
+});
+
+test('play history over the network: shared by rooms, survives a restart, admin shows it and can start fresh', async () => {
+  const dir = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'gn-hist-'));
+  let srv = await startServer({ dataDir: dir });
+  try {
+    const { cs: [a, b], code } = await pair(srv, 'kithba', 2);
+    a.g({ a: 'start' });
+    await a.wait((m) => m.t === 'v' && m.phase === 'intro');
+    const first = srv.rooms.get(code).game.plan.map((p) => p.q.id);
+    closeAll([a, b]);
+    const list = await adminCall(srv, 'GET', 'questions');
+    assert.equal(list.played.played, 7);
+    assert.equal(list.played.total, list.builtIn.length);
+    await srv.close();
+    srv = await startServer({ dataDir: dir }); // restart
+    assert.equal((await adminCall(srv, 'GET', 'questions')).played.played, 7, 'remembered after a restart');
+    const p2 = await pair(srv, 'kithba', 2);
+    p2.cs[0].g({ a: 'start' });
+    await p2.cs[0].wait((m) => m.t === 'v' && m.phase === 'intro');
+    const second = srv.rooms.get(p2.code).game.plan.map((p) => p.q.id);
+    assert.ok(second.every((id) => !first.includes(id)), 'a new room after a restart gets different questions');
+    closeAll(p2.cs);
+    const r = await adminCall(srv, 'DELETE', 'history');
+    assert.equal(r.played.played, 0);
+    assert.equal((await adminCall(srv, 'GET', 'nukta/questions')).played.played, 0, 'Nukta has its own history');
+  } finally { await srv.close(); require('fs').rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('golf over the network: solo start, a shot flies, the other phone and the TV see it', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b], code } = await pair(srv, 'golf', 2);
+    a.send({ t: 'set', key: 'holes', v: 3 });
+    await b.wait((m) => m.t === 'room' && m.settings.holes === 3);
+    const tv = client(srv.port); await tv.ready;
+    tv.send({ t: 'join', name: '📺 Screen', mode: 'code', code, watch: true });
+    await tv.wait((m) => m.t === 'joined');
+    a.g({ a: 'start' });
+    const v = await a.wait((m) => m.t === 'v' && m.phase === 'play' && m.me);
+    assert.equal(v.course.holes.length, 3);
+    a.g({ a: 'shot', aim: 0, club: '8i', p: 0.9 });
+    const seen = await b.wait((m) => m.t === 'v' && m.players && m.players.some((p) => p.id !== undefined && p.shot));
+    assert.ok(seen.players.find((p) => p.shot).shot.frames.length > 5);
+    const tvv = await tv.wait((m) => m.t === 'v' && m.phase === 'play');
+    assert.ok(!tvv.me && tvv.players.length === 2, 'the TV gets the leaderboard, no ball of its own');
+    closeAll([a, b, tv]);
+  } finally { await srv.close(); }
+});
