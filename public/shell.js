@@ -209,7 +209,9 @@ window.GN = (() => {
     const watchers = room.members.filter((m) => m.seat < 0);
     // a game can add its own lobby settings under the player list (e.g. Kithba's categories)
     const extra = current && current.panelExtra ? current.panelExtra() : '';
-    const key = JSON.stringify([room.members, room.host, phase, me, extra, room.settings]);
+    // ...or draw the player list itself (Khamsa shows it as teams)
+    const roster = current && current.panelPlayers ? current.panelPlayers() : '';
+    const key = JSON.stringify([room.members, room.host, phase, me, extra, roster, room.settings]);
     if (key === panelKey) return;
     panelKey = key;
     const link = `${location.host}/?room=${room.code}`;
@@ -233,7 +235,8 @@ window.GN = (() => {
       <div class="hint">Others join with code</div>
       <div class="codeBig">${esc(room.code)}</div>
       <div class="link">or open ${esc(link)}</div>
-      <ul>${players.map(li).join('')}${watchers.map(li).join('')}</ul>
+      ${roster}
+      ${roster && !watchers.length ? '' : `<ul>${roster ? '' : players.map(li).join('')}${watchers.map(li).join('')}</ul>`}
       ${extra}
       ${api.settingsHtml('panel')}
       ${action}

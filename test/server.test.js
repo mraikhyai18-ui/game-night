@@ -614,6 +614,55 @@ test('spectator promotion, host handover, empty room cleanup', async () => {
   } finally { await srv.close(); }
 });
 
+test('khamsa over the network: teams, a TV, private hands, and a whole game played from what each phone can see', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b, c], code } = await pair(srv, 'khamsa', 3);
+    const tv = client(srv.port); await tv.ready;
+    tv.send({ t: 'join', name: 'TV', mode: 'code', code, watch: true });
+    await tv.wait((m) => m.t === 'joined');
+    await a.wait((m) => m.t === 'v' && m.phase === 'lobby' && m.teams.length === 3); // three people: everyone for themselves
+    a.send({ t: 'set', key: 'teams', v: '2' });
+    await b.wait((m) => m.t === 'v' && m.phase === 'lobby' && m.teams.length === 2);
+    b.g({ a: 'start' }); // not the host
+    a.send({ t: 'bot', op: 'add' });
+    await a.wait((m) => m.t === 'v' && m.phase === 'lobby' && m.pick.length === 4);
+    a.g({ a: 'start' });
+    const first = await Promise.all([a, b, c].map((x) => x.wait((m) => m.t === 'v' && m.phase === 'play')));
+    assert.equal(first.length, 3);
+    srv.rooms.get(code).game.botDelay = 0.01;
+
+    // each phone picks a random legal move using only its own messages
+    const CORNERS = [0, 9, 90, 99];
+    const spots = (v, k) => v.chips.flatMap((t, i) => (k === 49 ? t >= 0 && t !== v.team && !v.lines.some((l) => l.cells.includes(i)) : t < 0 && (k === 48 ? !CORNERS.includes(i) : v.board[i] === k)) ? [i] : []);
+    let end = null, turns = 0;
+    const seats = [a, b, c].map((x) => x.latest().seat);
+    assert.equal(new Set(seats).size, 3);
+    for (let k = 0; k < 4000 && !end; k++) {
+      const v = a.latest();
+      if (v.phase === 'over') { end = v; break; }
+      const i = seats.indexOf(v.queue[0]);
+      if (i < 0) { await new Promise((r) => setTimeout(r, 5)); continue; } // the computer's turn
+      const me = [a, b, c][i], mine = await me.wait((m) => m.t === 'v' && (m.phase === 'over' || (m.last ? m.last.n : 0) >= (v.last ? v.last.n : 0)));
+      if (mine.phase === 'over') continue;
+      const dead = mine.dead.indexOf(true), n = mine.last ? mine.last.n : 0;
+      const moves = mine.hand.flatMap((card) => spots(mine, card).map((cell) => ({ a: 'play', card, cell })));
+      me.g(mine.canSwap ? { a: 'swap', card: mine.hand[dead] } : moves.length ? moves[(k * 7) % moves.length] : { a: 'pass' });
+      await me.wait((m) => m.t === 'v' && m.last && m.last.n > n);
+      turns++;
+    }
+    assert.ok(end, 'the game ended');
+    assert.ok(turns > 5);
+    assert.deepEqual([a, b, c].flatMap((x) => x.inbox.filter((m) => m.t === 'toast')), [], 'no move was refused');
+    const shown = await tv.wait((m) => m.t === 'v' && m.phase === 'over');
+    assert.equal(shown.winner, end.winner);
+    assert.ok(tv.inbox.filter((m) => m.t === 'v').every((m) => !('hand' in m) && !('dead' in m)), 'the TV never gets a hand');
+    a.g({ a: 'lobby' });
+    await b.wait((m) => m.t === 'v' && m.phase === 'lobby');
+    closeAll([a, b, c, tv]);
+  } finally { await srv.close(); }
+});
+
 test('junk messages and bad game actions never crash the server', async () => {
   const srv = await startServer();
   try {
@@ -624,7 +673,7 @@ test('junk messages and bad game actions never crash the server', async () => {
     }
     const junk = ['nope', '{}', 'null', '[]', '{"t":"g"}', '{"t":"g","a":"fire","x":"zz"}', '{"t":"g","a":"move","i":99}',
       '{"t":"g","a":"drop","col":-5}', '{"t":"g","a":"pass","to":"x"}', '{"t":"g","a":"kick","n":null}', '{"t":"g","a":"i","x":1e309}',
-      '{"t":"g","a":"tap","ms":-1}', '{"t":"g","a":"start"}', '{"t":"g","a":"rematch"}', 'x'.repeat(5000)];
+      '{"t":"g","a":"tap","ms":-1}', '{"t":"g","a":"team","team":"x"}', '{"t":"g","a":"team","id":{},"team":1}', '{"t":"g","a":"start"}', '{"t":"g","a":"play","card":null,"cell":1e9}', '{"t":"g","a":"play","card":49,"cell":-1}', '{"t":"g","a":"swap","card":[]}', '{"t":"g","a":"nudge"}', '{"t":"g","a":"lobby"}', '{"t":"g","a":"rematch"}', 'x'.repeat(5000)];
     for (const c of cs) for (const j of junk) c.ws.send(j);
     for (const c of cs) { c.send({ t: 'ping', ts: 7 }); await c.wait((m) => m.t === 'pong'); }
     closeAll(cs);

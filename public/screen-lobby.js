@@ -122,8 +122,8 @@ body.tv.tvlobby #bar { display:none; }
           </div>
           ${opts.extraLeft ? `${opts.extra ? opts.extra() : ''}</div>` : ''}
           <div class="tvl-pl">
-            <h3>Players <small>${seated.length} / ${max}${seated.length >= max ? ' · full, others can watch and vote' : ''}</small></h3>
-            <div class="tvl-slots">${slots}</div>
+            <h3>Players <small>${seated.length} / ${max}${seated.length >= max ? ` · full, others can watch${opts.roster ? '' : ' and vote'}` : ''}</small></h3>
+            ${opts.roster ? opts.roster() : `<div class="tvl-slots">${slots}</div>`}
             ${opts.extra && !opts.extraLeft ? opts.extra() : ''}
             ${api.settingsHtml ? api.settingsHtml('tv') : ''}
           </div>

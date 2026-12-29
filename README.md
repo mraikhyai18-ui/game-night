@@ -20,6 +20,7 @@ Party and board games for everyone on the same Wi-Fi. One computer hosts; everyo
 | Game | Players | Notes |
 |---|---|---|
 | 🌍 **Risk** | 2–6 (humans + computer) | Classic world domination, modelled on Risk: Global Domination's Classic mode: 42 territories, standard continent bonuses (Asia 7, Europe/N. America 5, Africa 3, S. America/Australia 2), automatic setup, reinforce → attack (roll or ⚡ blitz) → move in → one fortify along your own territories. Progressive cards (4, 6, 8, 10, 12, 15, +5…), +2 for owning a pictured territory, forced trade at 5 cards, eliminate someone to take their cards. The host taps **🤖 Add computer player** to fill seats; if a person leaves mid-game the computer takes over their armies (and anyone who joins can take the seat back). Pinch to zoom, drag to pan, tap a territory to act. Works in portrait; landscape shows the whole world with controls on the side. |
+| 🖐️ **Khamsa** (خمسة) | 2–12 (humans + computer) | Cards, chips and a 10×10 board, solo or in two or three teams. Play a card, put a chip on one of its two squares, get **five in a row**. Wilds go anywhere, Thieves take an enemy chip off. The board is dealt fresh every game. Works on a TV too. See *Khamsa* below. |
 
 ## Run it
 
@@ -44,7 +45,7 @@ Lets people play from anywhere, not just on your Wi-Fi. Nothing in the game need
 What the free plan means:
 - **It sleeps after 15 minutes with nobody connected.** The first person to open it afterwards waits about a minute while it wakes. Games in progress keep it awake.
 - **Changes made online don't last.** Questions added in `/admin`, and the "recently played" memory, are lost whenever it sleeps or restarts. Edit questions on your laptop copy and upload the two `data` files again; Render redeploys by itself.
-- **Fast action games feel slower than on Wi-Fi.** Every move goes to Frankfurt and back (roughly 0.1 s from the Gulf). Turn-based games (Kithba, Nukta, Golf, Battleship, Risk, Connect Four) are unaffected; Table Tennis and Cornhole will feel a little laggy. The free server is also small (a tenth of a CPU): fine for a game night, not for many rooms at once.
+- **Fast action games feel slower than on Wi-Fi.** Every move goes to Frankfurt and back (roughly 0.1 s from the Gulf). Turn-based games (Kithba, Nukta, Golf, Battleship, Risk, Khamsa, Connect Four) are unaffected; Table Tennis and Cornhole will feel a little laggy. The free server is also small (a tenth of a CPU): fine for a game night, not for many rooms at once.
 - **Anyone with the address can open it.** Rooms still need their code, and `/admin` always asks for the PIN online.
 - **Updating:** upload the changed files to the same GitHub repository; Render picks them up and redeploys.
 
@@ -55,7 +56,7 @@ The whole suite uses one style, **Sticker Pop (dark)**, in `public/theme.css`: d
 ## Playing
 
 - Pick a game → **Quick match** (joins anyone waiting for that game) or **Private room** (gives a 4-letter code to share). Open tables also show on the home screen.
-- 2-player games start as soon as the second person joins. Quick Draw, Kithba, Nukta, Golf and Risk have a lobby; the 👑 host taps **Start**.
+- 2-player games start as soon as the second person joins. Quick Draw, Kithba, Nukta, Golf, Risk and Khamsa have a lobby; the 👑 host taps **Start**.
 - **Game length:** in games that have rounds, the host picks how long a game lasts. They choose it in the lobby, or on the end screen before *Play again* or *Rematch*. Everyone else, and the TV, sees the choice. It can't be changed mid-game.
 
   | Game | Choice | Default |
@@ -64,6 +65,7 @@ The whole suite uses one style, **Sticker Pop (dark)**, in `public/theme.css`: d
   | Nukta | 1–4 head-to-head rounds, then The Last Nukta | 2 rounds |
   | Quick Draw | first to 3, 5, 7 or 10 round wins | 5 |
   | Cornhole | first to 21 or 11, or 4 or 8 rounds (highest score wins; extra rounds if level) | first to 21 |
+  | Khamsa | 1, 2 or 3 khamsas to win; two or three teams | 2 khamsas (1 with three teams) |
   | Golf | 9 holes or the Wild Three (3 holes); today's course, random, or a venue | 9 holes, today's course |
 
   In Cornhole the host picks it while waiting for the opponent.
@@ -157,6 +159,24 @@ Open **`/admin/nukta`**, or switch between **Kithba questions** and **Nukta prom
 
 Saved in `data/nukta-prompts.json`.
 
+## Khamsa
+
+**Khamsa** (خمسة, "five") is an original card-and-board game for 2–12 people, solo or in teams. Tap a card and its two squares light up; tap one to put your chip there. You get a new card automatically.
+
+- **Win:** five of your team's chips in a line, any direction, is a *khamsa*. Two teams race to **2**, three teams to **1**. The host can change both in the lobby.
+- **The deck:** four suits (🔵 Pearl, ⛵ Dhow, 🌴 Palm, 🌙 Moon) numbered 1–12, two of each card, plus 4 Wilds and 4 Thieves. Every numbered card has two squares, never close together. The board is dealt fresh each game, so there's nothing to memorise.
+- **Free corners** (the yellow hands) count for every team, so a line into a corner needs only four chips.
+- **Wild:** put a chip on any empty square. **Thief:** take one enemy chip off, unless it's part of a finished khamsa. Both ask for a second tap, so a slip can't waste one.
+- **Dead card:** when both its squares are covered it's crossed out. Tap it and press **Swap it**, once a turn.
+- **Sharing:** a second khamsa may share one chip with the first, so nine in a row counts as two.
+- **Teams:** three people play each for themselves; any other number splits into two teams (the host can pick three). In the lobby everyone can switch team, and the host can tap a name to move it, or shuffle. Teams take turns, and so do the players inside a team, so uneven teams still get the same number of turns. A team that's short of players also holds more cards.
+- **Last call:** when nobody has room for a khamsa any more, everyone gets one more turn (a Thief can open the board again). Then the most khamsas wins, then the most fours in a row, then threes. The board marks what decided it.
+- **On your phone:** a white dot marks chips put down since your last turn, and the newest chip pulses. Each team's chips have their own shape as well as colour. Tap a card while you wait to see where it goes.
+- **Someone's gone quiet?** After 30 seconds the host gets **Play for them**, and the computer takes that one turn. If someone leaves, the computer plays their cards until they (or anyone else) join again.
+- **On a TV:** open the link the lobby shows (`…/?room=CODE&tv=1`), or start from the TV with `http://localhost:3000/?screen=khamsa`. The TV shows the board, never anyone's cards.
+
+Fairness was checked by simulation (computer against computer): with even teams each side wins about half the games, whoever goes first wins about 54%, and two against one comes out around 60/40 for the pair. A two-team game takes about 45 turns in all.
+
 ## Golf
 
 A daily nine-hole golf game in the style of browser golf like Daily Holes: same mechanics, same kinds of venues and hazards.
@@ -227,13 +247,14 @@ The host computer runs the physics on a background thread and sends every phone 
 - `games/kithba-questions.js`, `games/kithba-questions-more.js`, `games/kithba-categories.js`: the built-in questions (Bahrain, then the other categories), with sources
 - `games/nukta.js`, `games/nukta-prompts.js`, `games/nukta-prompts-more.js`, `games/nukta-categories.js`: Nukta rules, prompts and categories
 - `games/bank-store.js`, `games/nukta-store.js`, `public/admin-nukta.html`: your Nukta prompts and their admin page (Kithba's store uses the same base)
+- `games/khamsa.js`, `public/games/khamsa.js`: Khamsa's rules, teams and computer players; the board, hand and TV view
 - `games/golf.js`, `games/golf-course.js`, `public/games/golf.js`: golf rules and multiplayer, the course generator and shot physics, the phone screen (HUD, input, the map view)
 - `public/games/golf3d.js`, `public/games/golf-paint.js`: the 3D view (ground shape, scenery, camera) and the painted course texture it and the mini-map use
 - `public/screen-lobby.js`: the shared big-screen lobby (QR code, room code, player slots)
 - `games/kithba-store.js`, `admin.js`, `public/admin.html`: your questions, the admin API and page
 - `public/vendor/qrcode.js`: QR code generator (Kazuhiko Arase, MIT) for the big-screen lobby
 - `data/` (created on first run): your questions, what's been played, and the admin PIN — back this folder up if you care about your questions
-- `test/`: `npm test` (Node 22+) runs 125 rule, physics, AI, admin and multiplayer tests
+- `test/`: `npm test` (Node 22+) runs 141 rule, physics, AI, admin and multiplayer tests
 
 ## Adding a game
 
@@ -243,6 +264,7 @@ Write `games/yourgame.js` exporting `meta` and `create(room)` returning `{ seats
 
 - Table Tennis is top-down arcade style: no ball height or table bounce.
 - Cornhole bags don't flip over or roll; a bag that drops in the hole is counted when it's mostly below the board surface.
+- Khamsa computer players build, block and save their Wilds and Thieves for when they matter, but they don't plan ahead or guess what you're holding.
 - Risk computer players are solid but not expert: they focus a continent, attack with an advantage, and fortify their borders. Steam's extra modes (capitals, fog of war, blizzards, turn timers) aren't included yet.
 - Kithba is English with Bahraini touches; the question text isn't translated to Arabic yet.
 - Trusted networks only: no accounts or encryption. Don't expose it to the internet.

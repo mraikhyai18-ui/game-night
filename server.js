@@ -18,6 +18,7 @@ const GAMES = {
   battleship: require('./games/battleship'),
   cornhole: require('./games/cornhole'),
   risk: require('./games/risk'),
+  khamsa: require('./games/khamsa'),
   kithba: require('./games/kithba'),
   nukta: require('./games/nukta'),
   connect4: require('./games/connect4'),
