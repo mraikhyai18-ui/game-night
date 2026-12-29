@@ -506,6 +506,18 @@ GN.register('khamsa', (root, api) => {
       render(moved);
     },
     room() { render(); },
+    // for the chat: whose turn, a colour per person, and where their name is. Bubbles stay in the box: never over the board
+    myTurn: () => myTurn(),
+    colorOf(id) {
+      if (!v) return null;
+      const m = api.members().find((x) => x.id === id), p = m && v.board && v.players.find((x) => x.seat === m.seat), pick = v.pick && v.pick.find(([x]) => x === id);
+      const team = p ? p.team : pick ? pick[1] : -1;
+      return v.teams[team] ? v.teams[team].color : null;
+    },
+    nameTag(id) {
+      if (isScreen() && v && v.phase === 'lobby') return { el: q('kmTv').querySelector(`[data-nap="${id}"]`), box: q('kmTv') };
+      return playing() || (v && v.board) ? { el: q('kmQueue').querySelector(`[data-nap="${id}"]`), box: q('kmTop') } : null;
+    },
     ownLobby: () => isScreen() && !!v && v.phase === 'lobby',
     panelPlayers: () => teamsHtml('panel'),
     panelExtra: () => lobbyNotes(),

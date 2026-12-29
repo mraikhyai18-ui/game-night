@@ -1109,3 +1109,132 @@ test('away: playing, or a ping, shows that someone is here after all: nobody can
     closeAll([a, b]);
   } finally { await srv.close(); }
 });
+
+// ---------- the table chat (Khamsa) ----------
+const { QUICK, tidy, LONGEST, KEEP, BURST } = require('../chat');
+const heard = (c) => c.inbox.filter((m) => m.t === 'said').map((m) => m.text);
+
+test('chat: everyone at the table hears every message, watchers and the TV too; what is typed is made safe to show', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [mo, sara], code } = await pair(srv, 'khamsa');
+    const tv = client(srv.port); await tv.ready; tv.send({ t: 'join', name: 'TV', mode: 'code', code, watch: true });
+    const info = (await tv.wait((m) => m.t === 'room')).chat;
+    assert.deepEqual(info, { on: true, typing: true }, 'a private room: typing is fine');
+    assert.deepEqual((await mo.wait((m) => m.t === 'chat')).quick, QUICK);
+    sara.send({ t: 'say', text: '  haha   who\nblocked me?? 😂 ' });
+    for (const c of [mo, sara, tv]) {
+      const m = await c.wait((x) => x.t === 'said');
+      assert.deepEqual(m, { t: 'said', n: 1, id: joined(sara).you, name: 'P1', text: 'haha who blocked me?? 😂' });
+    }
+    mo.send({ t: 'say', q: QUICK.indexOf('Yalla! ⏳') });
+    assert.equal((await sara.wait((m) => m.t === 'said' && m.n === 2)).text, 'Yalla! ⏳');
+    // a TV can't talk, and neither can someone who hasn't sat down
+    tv.send({ t: 'say', text: 'I am the TV' });
+    const lost = client(srv.port); await lost.ready; lost.send({ t: 'say', text: 'hello?' }); lost.send({ t: 'chat', on: false });
+    for (const bad of [{}, { text: '' }, { text: '   ' }, { text: 42 }, { text: { a: 1 } }, { text: '\u200b\u202e' }, { q: 99 }, { q: -1 }, { q: '0' }, { q: 1.5 }]) mo.send({ t: 'say', ...bad });
+    await nap(120);
+    assert.deepEqual(heard(sara), ['haha who blocked me?? 😂', 'Yalla! ⏳']);
+    assert.equal(tidy('<b>hi</b> & "bye"'), '<b>hi</b> & "bye"', 'sent as it is; the phones show it as text, never as code');
+    assert.equal(tidy('يلا يا جماعة، دور منو؟'), 'يلا يا جماعة، دور منو؟');
+    assert.equal(tidy('كَلِمَةٌ'), 'كَلِمَةٌ', 'vowel marks stay');
+    assert.equal(tidy('👨‍👩‍👧 ❤️ 🇧🇭'), '👨‍👩‍👧 ❤️ 🇧🇭');
+    assert.equal(tidy('abc\u202edcba\u2066'), 'abcdcba');
+    assert.ok(tidy('Z' + '\u0301'.repeat(60)).length <= 4);
+    assert.equal([...tidy('😂'.repeat(400))].length, LONGEST);
+    closeAll([mo, sara, tv, lost]);
+  } finally { await srv.close(); }
+});
+
+test('chat: where strangers can walk in there are only the quick replies', async () => {
+  const srv = await startServer();
+  try {
+    const a = client(srv.port), b = client(srv.port); await Promise.all([a.ready, b.ready]);
+    a.send({ t: 'join', name: 'Ali', mode: 'quick', game: 'khamsa' });
+    assert.deepEqual((await a.wait((m) => m.t === 'room')).chat, { on: true, typing: false });
+    b.send({ t: 'join', name: 'Bee', mode: 'quick', game: 'khamsa' }); await a.wait((m) => m.t === 'room' && m.members.length === 2);
+    b.send({ t: 'say', text: 'call me on 3333' });
+    assert.match((await b.wait((m) => m.t === 'unsaid')).msg, /only send the quick replies/);
+    b.send({ t: 'say', q: 0, text: 'sneaky' });
+    assert.equal((await a.wait((m) => m.t === 'said')).text, QUICK[0]);
+    // a room opened on the big screen is public too
+    const tv = client(srv.port); await tv.ready; tv.send({ t: 'join', name: 'TV', mode: 'screen', game: 'khamsa' });
+    assert.equal((await tv.wait((m) => m.t === 'room')).chat.typing, false);
+    closeAll([a, b, tv]);
+  } finally { await srv.close(); }
+});
+
+test('chat: only the host can switch it off, which wipes it for everyone, and on again', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [mo, sara] } = await pair(srv, 'khamsa');
+    sara.send({ t: 'say', text: 'one' }); await mo.wait((m) => m.t === 'said');
+    sara.send({ t: 'chat', on: false }); await nap(60);
+    assert.equal(mo.latest('room').chat.on, true);
+    mo.send({ t: 'chat', on: false });
+    assert.deepEqual((await sara.wait((m) => m.t === 'chat' && m.list.length === 0 && sara.latest('said'))).list, []);
+    await sara.wait((m) => m.t === 'room' && !m.chat.on);
+    for (const c of [sara, mo]) { c.send({ t: 'say', text: 'two' }); assert.match((await c.wait((m) => m.t === 'unsaid')).msg, /switched the chat off/); }
+    mo.send({ t: 'chat', on: 'yes' }); mo.send({ t: 'chat' }); await nap(60);
+    assert.equal(mo.latest('room').chat.on, false);
+    mo.send({ t: 'chat', on: true }); await sara.wait((m) => m.t === 'room' && m.chat.on);
+    sara.send({ t: 'say', text: 'three' }); await mo.wait((m) => m.t === 'said' && m.text === 'three');
+    assert.deepEqual([...srv.rooms.values()][0].chat.list.map((m) => m.text), ['three']);
+    closeAll([mo, sara]);
+  } finally { await srv.close(); }
+});
+
+test('chat: nobody can flood it', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [mo, sara] } = await pair(srv, 'khamsa');
+    for (let i = 0; i < 30; i++) sara.send({ t: 'say', text: 'spam ' + i });
+    assert.match((await sara.wait((m) => m.t === 'unsaid')).msg, /Not so fast/); await nap(100);
+    assert.equal(heard(mo).length, BURST);
+    mo.send({ t: 'say', text: 'stop it' }); await sara.wait((m) => m.t === 'said' && m.text === 'stop it'); // others aren't held up by it
+    await nap(1700); sara.send({ t: 'say', text: 'sorry' }); await mo.wait((m) => m.t === 'said' && m.text === 'sorry');
+    closeAll([mo, sara]);
+  } finally { await srv.close(); }
+});
+
+test('chat: a phone that was locked gets what it missed, a newcomer the last messages, and a paused game can still talk', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [mo, sara], code } = await pair(srv, 'khamsa'); const { key } = joined(sara);
+    mo.g({ a: 'start' }); await mo.wait((m) => m.t === 'v' && m.phase === 'play');
+    drop(sara); await mo.wait((m) => m.t === 'room' && member(m, 'P1').away);
+    mo.send({ t: 'say', text: 'where are you?' }); await mo.wait((m) => m.t === 'said');
+    const back = await rejoin(srv, key);
+    assert.deepEqual((await back.wait((m) => m.t === 'chat')).list.map((m) => m.text), ['where are you?']);
+    back.send({ t: 'say', text: 'here!' }); assert.equal((await mo.wait((m) => m.t === 'said' && m.text === 'here!')).id, joined(back).you);
+    // chatting is not playing: nothing in the game moves
+    const room = [...srv.rooms.values()][0], before = JSON.stringify(room.game.view(room.members[0]));
+    mo.send({ t: 'say', text: 'hm' }); await back.wait((m) => m.t === 'said' && m.text === 'hm');
+    assert.equal(JSON.stringify(room.game.view(room.members[0])), before);
+    room.chat.list = Array.from({ length: KEEP }, (_, i) => ({ n: i + 1, id: 1, name: 'x', text: String(i) })); room.chat.n = KEEP;
+    await nap(1600); mo.send({ t: 'say', text: 'newest' }); await back.wait((m) => m.t === 'said' && m.text === 'newest');
+    const late = client(srv.port); await late.ready; late.send({ t: 'join', name: 'Late', mode: 'code', code });
+    const list = (await late.wait((m) => m.t === 'chat')).list;
+    assert.equal(list.length, KEEP); assert.equal(list[KEEP - 1].text, 'newest'); assert.equal(list[0].text, '1');
+    // writing also counts as being here
+    back.send({ t: 'here', on: false }); await mo.wait((m) => m.t === 'room' && member(m, 'P1').away);
+    back.send({ t: 'say', text: 'still here' }); await mo.next((m) => m.t === 'room' && !member(m, 'P1').away);
+    closeAll([mo, back, late]);
+  } finally { await srv.close(); }
+});
+
+test('chat: gone with the room, never written down, and only in games that ask for it', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [mo, sara] } = await pair(srv, 'khamsa'); const secret = 'pineapple on machboos';
+    sara.send({ t: 'say', text: secret }); await mo.wait((m) => m.t === 'said');
+    const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(path.join(dir, f.name)) : [path.join(dir, f.name)]));
+    leaveAll([mo, sara]); await nap(200); assert.equal(srv.rooms.size, 0); srv.history.flush();
+    for (const f of files(srv.dataDir)) assert.ok(!fs.readFileSync(f, 'utf8').includes(secret), f);
+    assert.ok(!(await (await fetch(srv.url + '/api/rooms')).text()).includes(secret));
+    const { cs: [a, b] } = await pair(srv, 'connect4');
+    assert.equal((await a.wait((m) => m.t === 'room')).chat, null); a.send({ t: 'say', text: 'psst' }); a.send({ t: 'chat', on: false }); await nap(80);
+    assert.equal(b.inbox.filter((m) => m.t === 'said' || m.t === 'chat').length, 0);
+    closeAll([a, b]);
+  } finally { await srv.close(); }
+});

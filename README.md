@@ -187,6 +187,16 @@ Saved in `data/nukta-prompts.json`.
 - **Someone's gone quiet?** After 30 seconds the host gets **Play for them**, and the computer takes that one turn. If their phone is locked or in another app, the computer does it by itself after 30 seconds. If someone leaves, the computer plays their cards until they (or anyone else) join again.
 - **On a TV:** open the link the lobby shows (`…/?room=CODE&tv=1`), or start from the TV with `http://localhost:3000/?screen=khamsa`. The TV shows the board, never anyone's cards.
 
+### Chat
+
+Tap 💬 at the top to write to everyone, or send a quick reply with one tap (😂, *Yalla!*, *Mabrook!*…). While the chat is closed, a new message pops up as a bubble by the sender's name: above the board, never on it. The TV shows the bubbles too.
+
+- **Your turn?** A green **Your turn** button in the chat takes you straight back to the board.
+- **Everyone sees every message.** There are no private or team-only messages.
+- **The 👑 host can turn the chat off** (💬 → *Turn off*), which also wipes it, and on again.
+- **In Quick match rooms**, where strangers can join, there are only the quick replies, no typing. The same goes for a room opened on the TV.
+- **Nothing is saved.** The room remembers the last 50 messages, so a phone that was locked can catch up. They're gone when the room closes.
+
 Fairness was checked by simulation (computer against computer) on both boards: with even teams each side wins about half the games, whoever goes first wins about 54%, and two against one comes out around 60/40 for the pair. A two-team game takes about 45 turns in all.
 
 ## Golf
@@ -263,14 +273,15 @@ The host computer runs the physics on a background thread and sends every phone 
 - `games/golf.js`, `games/golf-course.js`, `public/games/golf.js`: golf rules and multiplayer, the course generator and shot physics, the phone screen (HUD, input, the map view)
 - `public/games/golf3d.js`, `public/games/golf-paint.js`: the 3D view (ground shape, scenery, camera) and the painted course texture it and the mini-map use
 - `public/screen-lobby.js`: the shared big-screen lobby (QR code, room code, player slots)
+- `chat.js`, `public/chat.js`: the chat: who may write, how much and how fast; the panel and the bubbles
 - `games/kithba-store.js`, `admin.js`, `public/admin.html`: your questions, the admin API and page
 - `public/vendor/qrcode.js`: QR code generator (Kazuhiko Arase, MIT) for the big-screen lobby
 - `data/` (created on first run): your questions, what's been played, and the admin PIN — back this folder up if you care about your questions
-- `test/`: `npm test` (Node 22+) runs 166 rule, physics, AI, admin and multiplayer tests
+- `test/`: `npm test` (Node 22+) runs 172 rule, physics, AI, admin, chat and multiplayer tests
 
 ## Adding a game
 
-Write `games/yourgame.js` exporting `meta` and `create(room)` returning `{ seatsChanged, message, view, tick?, stuck? }` (`stuck()` says whether the game has to wait for someone who's away), a matching `public/games/yourgame.js` that calls `GN.register('yourgame', (root, api) => ...)`, then add both to `server.js` and `index.html`. `connect4.js` is the simplest to copy from.
+Write `games/yourgame.js` exporting `meta` and `create(room)` returning `{ seatsChanged, message, view, tick?, stuck? }` (`stuck()` says whether the game has to wait for someone who's away), a matching `public/games/yourgame.js` that calls `GN.register('yourgame', (root, api) => ...)`, then add both to `server.js` and `index.html`. `connect4.js` is the simplest to copy from. `chat: true` in `meta` gives the game the chat; the top of `public/chat.js` says how it can tell the chat where names are, so that bubbles stay out of the way.
 
 ## Known limits
 

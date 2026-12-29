@@ -13,6 +13,7 @@ const { Store: KithbaStore } = require('./games/kithba-store');
 const { Store: NuktaStore } = require('./games/nukta-store');
 const { createAdmin } = require('./admin');
 const { PlayHistory } = require('./games/play-history');
+const { Chat } = require('./chat');
 
 const GAMES = {
   pong: require('./games/pong'),
@@ -96,6 +97,7 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
       broadcast: (obj) => { const s = JSON.stringify(obj); for (const m of room.members) m.conn.send(s); },
       // host-chosen options a game declares in meta.settings (e.g. how many rounds); games read them at the start
       settings: Object.fromEntries(Object.entries(mod.meta.settings || {}).map(([k, d]) => [k, d.def])),
+      chat: mod.meta.chat ? new Chat(!isPublic) : null, // strangers can walk into a public room, so nobody types there
     };
     room.game = mod.create(room, { rng, kithbaStore, nuktaStore, history });
     rooms.set(room.code, room);
@@ -114,6 +116,7 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
       settings: room.settings,
       // away: the game isn't on their screen. left: the connection has gone too, and their seat is kept this many seconds more
       members: room.members.map((m) => ({ id: m.id, name: m.name, seat: m.seat, bot: !!m.bot, tv: !!m.watchOnly, ...(isOff(m) ? { away: true } : {}), ...(m.away ? { left: leftOf(m) } : {}) })),
+      chat: room.chat && room.chat.info(),
       still: !!room.still, // the game is standing still until someone's back...
       countIn: room.still ? 0 : Math.ceil(room.countIn || 0), // ...and a real-time one counts in before it carries on
     };
@@ -143,6 +146,7 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
     client.away = false; client.seen = secs();
     look(client, true);
     send(client, { t: 'joined', code: room.code, game: room.type, you: client.id, key: client.key });
+    if (room.chat) send(client, room.chat.state());
     room.game.seatsChanged();
     pause(room);
     changed(room);
@@ -185,6 +189,7 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
     member.away = false; member.seen = secs();
     look(member, true);
     send(member, { t: 'joined', code: room.code, game: room.type, you: member.id, key: member.key, back: true });
+    if (room.chat) send(member, room.chat.state()); // including what was said meanwhile
     if (fillSeats(room)) room.game.seatsChanged();
     welcome(member);
   }
@@ -343,6 +348,23 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
         const room = client.room;
         const who = room && room.host === client.id && room.members.find((x) => isPerson(x) && isOff(x) && x.id === Number(m.id));
         if (who) { leaveRoom(who, 'host'); send(who, { t: 'out' }); }
+        break;
+      }
+      case 'say': { // a chat message: typed (text) or a quick reply (q)
+        const room = client.room;
+        if (!room || !room.chat || client.watchOnly) return;
+        present(client, true);
+        const said = room.chat.say(client, m, secs());
+        if (typeof said === 'string') send(client, { t: 'unsaid', msg: said });
+        else if (said) room.broadcast({ t: 'said', ...said });
+        break;
+      }
+      case 'chat': { // the host switches the chat off, or on again
+        const room = client.room;
+        if (!room || !room.chat || room.host !== client.id || typeof m.on !== 'boolean' || m.on === room.chat.on) return;
+        room.chat.turn(m.on);
+        room.broadcast(room.chat.state());
+        room.broadcast(roomInfo(room));
         break;
       }
       case 'g':

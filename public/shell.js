@@ -57,6 +57,7 @@ window.GN = (() => {
     go: () => audio.tone(880, 0.25, 'square', 0.12),
     bad: () => audio.tone(160, 0.3, 'sawtooth', 0.12),
     kick: () => { audio.tone(180, 0.08, 'sine', 0.35, 0.5); audio.noise(0.05, 0.15); },
+    chat: () => { audio.tone(660, 0.07, 'sine', 0.12); setTimeout(() => audio.tone(880, 0.09, 'sine', 0.12), 70); },
     perfect: () => { audio.tone(988, 0.08, 'triangle', 0.2); setTimeout(() => audio.tone(1318, 0.12, 'triangle', 0.2), 70); },
   };
   const sound = (n) => { try { SOUNDS[n] && SOUNDS[n](); } catch {} };
@@ -215,6 +216,10 @@ window.GN = (() => {
   }
   document.addEventListener('pointerup', () => { touched = Date.now(); if (!awake) keepAwake(); }, true); // (Safari wants a finished tap first)
 
+  // the table chat (chat.js), made the first time a game has one
+  let chatUi = null;
+  const chat = () => chatUi || (chatUi = GN.chat(api, { send: rawSend, game: () => current }));
+
   function handle(m) {
     switch (m.t) {
       case 'joined':
@@ -235,14 +240,19 @@ window.GN = (() => {
         renderPanel();
         if (key !== roomKey) { roomKey = key; current && current.room && current.room(room); }
         drawAway();
+        if (m.chat || chatUi) chat().room(m);
         break;
       }
+      case 'chat': chat().state(m, mine ? mine.code : ''); break;
+      case 'said': chat().said(m); break;
+      case 'unsaid': chat().unsaid(m); break;
       case 'v': {
         const prev = view;
         view = m;
         if (current) current.update(view, prev);
         renderPanel(); // after the game has seen the view (it may draw its own lobby)
         if (down) { down = 0; drawAway(); } // properly back: the game is on the screen again
+        if (chatUi) chatUi.follow();
         break;
       }
       case 'toast': toast(m.msg); break;
@@ -364,6 +374,7 @@ window.GN = (() => {
     current = null; currentType = null; room = null; view = null; roomKey = '';
     down = 0; clearTimeout(retryTimer);
     closeAsk(); drawAway(); keepAwake();
+    if (chatUi) chatUi.gone();
     document.body.classList.remove('tv'); screenGame = null;
     $('mount').innerHTML = '';
     $('room').classList.add('hidden');

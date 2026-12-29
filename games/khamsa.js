@@ -475,7 +475,7 @@ class Khamsa {
 
 const choice = (v, label, long) => ({ v, label, long: long || label });
 module.exports = {
-  meta: { id: 'khamsa', name: 'Khamsa', icon: '🖐️', min: 2, max: 12, hostStart: true, bots: true, category: 'board', tv: true,
+  meta: { id: 'khamsa', name: 'Khamsa', icon: '🖐️', min: 2, max: 12, hostStart: true, bots: true, category: 'board', tv: true, chat: true,
     settings: {
       teams: { label: 'Teams', def: 'auto', options: [choice('auto', 'Auto', 'Automatic'), choice('2', '2 teams'), choice('3', '3 teams')] },
       goal: { label: 'Rows to win', def: 'auto', options: [choice('auto', 'Auto', 'Automatic'), choice('1', '1'), choice('2', '2'), choice('3', '3')] },
