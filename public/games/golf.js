@@ -583,7 +583,7 @@ GN.register('golf', (root, api) => {
     q('gfSwing').textContent = meter ? 'Tap to stop!' : 'Swing';
     const c = CLUBS.find((x) => x[0] === club);
     q('gfInfo').innerHTML = aim ? `${esc(c[1])}<br>aim ${Math.round(D(b, aim))} yd` : 'Tap the course<br>to aim';
-    q('gfOthers').innerHTML = v.players.filter((p) => p.id !== api.me).map((p) => `<span><i style="background:${PCOL[v.players.indexOf(p) % PCOL.length]}"></i>${esc(p.name)} · ${p.done ? 'done' : `H${p.hole + 1}`} · ${fmtPar(p.toPar)}</span>`).join('');
+    q('gfOthers').innerHTML = v.players.filter((p) => p.id !== api.me).map((p) => `<span ${api.nap(p.id)}><i style="background:${PCOL[v.players.indexOf(p) % PCOL.length]}"></i>${esc(p.name)} · ${p.done ? 'done' : `H${p.hole + 1}`} · ${fmtPar(p.toPar)}</span>`).join('');
   }
   const fmtPar = (n) => (n === 0 ? 'E' : n > 0 ? `+${n}` : String(n));
   function toast(text) { q('gfToast').innerHTML = text; q('gfToast').classList.add('on'); toastT = nowS(); }
@@ -591,7 +591,7 @@ GN.register('golf', (root, api) => {
     const cell = (s, par) => { if (s == null) return ''; const d = s - par; const cls = s === 1 || d <= -2 ? 'b2' : d === -1 ? 'b1' : d === 1 ? 'o1' : d >= 2 ? 'o2' : ''; return `<span class="sc ${cls}">${s}</span>`; };
     return `<table class="gf-tbl"><tr><th></th>${holes.map((h) => `<th>${h.n}</th>`).join('')}<th>Tot</th><th>±</th></tr>
       <tr><td class="nm" style="color:#8aa1b8">Par</td>${holes.map((h) => `<td>${h.par}</td>`).join('')}<td>${holes.reduce((a, h) => a + h.par, 0)}</td><td></td></tr>
-      ${players.map((p) => `<tr class="${p.id === me ? 'me' : ''}"><td class="nm">${esc(p.name)}</td>${holes.map((h, i) => `<td class="${!p.done && p.hole === i && full ? 'cur' : ''}">${p.card[i] != null ? cell(p.card[i], h.par) : !p.done && p.hole === i && full ? '•' : ''}</td>`).join('')}<td><b>${p.total || ''}</b></td><td><b>${p.card.length ? fmtPar(p.toPar) : ''}</b></td></tr>`).join('')}</table>`;
+      ${players.map((p) => `<tr class="${p.id === me ? 'me' : ''}"><td class="nm" ${api.nap(p.id)}>${esc(p.name)}</td>${holes.map((h, i) => `<td class="${!p.done && p.hole === i && full ? 'cur' : ''}">${p.card[i] != null ? cell(p.card[i], h.par) : !p.done && p.hole === i && full ? '•' : ''}</td>`).join('')}<td><b>${p.total || ''}</b></td><td><b>${p.card.length ? fmtPar(p.toPar) : ''}</b></td></tr>`).join('')}</table>`;
   }
   const sortedPlayers = () => v.players.slice().sort((a, b) => (b.card.length - a.card.length) || (a.toPar - b.toPar));
   let cardKey = '';

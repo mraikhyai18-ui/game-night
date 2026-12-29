@@ -129,6 +129,7 @@ class WSConnection extends EventEmitter {
     if (!this.open) return;
     this._write(encodeFrame(Buffer.from([0x03, 0xe8]), 8));
     this.socket.end();
+    setTimeout(() => this.socket.destroy(), 3000).unref(); // the other side may be long gone and never say goodbye
     this._closed();
   }
 

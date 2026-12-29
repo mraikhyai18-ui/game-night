@@ -72,6 +72,18 @@ The whole suite uses one style, **Sticker Pop (dark)**, in `public/theme.css`: d
 - Extra people who join a full game watch, and take the next free seat.
 - Turn your sound on; every game has sound and most vibrate on Android.
 
+### Locked phones, other apps, and coming back
+
+Only **Leave** gives up a seat. A phone that locks, switches to another app or loses its connection keeps its seat, cards and score for **5 minutes**, and comes back by itself when the game is opened again. If the tab was closed, the shared link or QR code goes straight back in, and the home page shows a **Rejoin** button.
+
+- **What the others see:** 💤 and the name at the top. Tap it to see how long the seat is kept; the 👑 host can take someone out sooner. A host who's away for 10 seconds passes the crown on, and gets it back on returning.
+- **Two-player games** wait when it's the away player's move. Table Tennis stops at once and counts in 3-2-1.
+- **Kithba, Nukta and Quick Draw** carry on as long as enough players are left. Once everyone here has answered, a round waits 10 more seconds for anyone who's away.
+- **Risk and Khamsa:** if it's their turn, the computer plays it after 30 seconds. **Golf** keeps their scorecard.
+- **If nobody has the game on their screen**, it waits.
+- **The screen stays on while you play**, but only online: browsers allow it on `https://` addresses, not on `http://192.168…`. So on Wi-Fi play phones still lock as usual, and come back by themselves. A phone nobody touches for 10 minutes may lock too, to save its battery.
+- **What still ends a game:** closing or restarting the host program (or the online server), and everyone being away for 5 minutes.
+
 ## Kithba: the Bahraini Fibbage
 
 - **235 questions in 10 categories**, all true, and every answer screen links the source it was checked against:
@@ -172,7 +184,7 @@ Saved in `data/nukta-prompts.json`.
 - **Teams** are blue, yellow and pink, so chips never look like card colours. Three people play each for themselves; any other number splits into two teams (the host can pick three). In the lobby everyone can switch team, and the host can tap a name to move it, or shuffle. Teams take turns, and so do the players inside a team, so uneven teams still get the same number of turns. A team that's short of players also holds more cards.
 - **Last call:** when nobody has room for another row, everyone gets one more turn (a black Jack can open the board again). Then the most rows wins, then the most fours in a row, then threes. The board marks what decided it.
 - **On your phone:** squares you hold a card for are tinted green on your turn, a white dot marks chips put down since your last turn, and the newest chip pulses. Each team's chips have their own shape as well as colour. Tap a card while you wait to see where it goes.
-- **Someone's gone quiet?** After 30 seconds the host gets **Play for them**, and the computer takes that one turn. If someone leaves, the computer plays their cards until they (or anyone else) join again.
+- **Someone's gone quiet?** After 30 seconds the host gets **Play for them**, and the computer takes that one turn. If their phone is locked or in another app, the computer does it by itself after 30 seconds. If someone leaves, the computer plays their cards until they (or anyone else) join again.
 - **On a TV:** open the link the lobby shows (`…/?room=CODE&tv=1`), or start from the TV with `http://localhost:3000/?screen=khamsa`. The TV shows the board, never anyone's cards.
 
 Fairness was checked by simulation (computer against computer) on both boards: with even teams each side wins about half the games, whoever goes first wins about 54%, and two against one comes out around 60/40 for the pair. A two-team game takes about 45 turns in all.
@@ -239,8 +251,8 @@ The host computer runs the physics on a background thread and sends every phone 
 
 ## Files
 
-- `server.js`: web server, rooms, seats, spectators
-- `games/*.js`: rules for each game (one file each, no networking inside); `cornhole-physics.js` is the bag/board simulation
+- `server.js`: web server, rooms, seats, spectators, and keeping seats for phones that drop out
+- `games/*.js`: rules for each game (one file each, no networking inside); `cornhole-physics.js` is the bag/board simulation, and `away.js` how long games wait for someone who's away
 - `public/vendor/three.module.min.js`: three.js (MIT, see `three.LICENSE.txt`) for the 3D cornhole view, served locally
 - `public/`: the phone app (`shell.js` is the menu/lobby; `public/games/*.js` draws each game)
 - `nettest.js` / `nettest.bat`: connection doctor
@@ -254,11 +266,11 @@ The host computer runs the physics on a background thread and sends every phone 
 - `games/kithba-store.js`, `admin.js`, `public/admin.html`: your questions, the admin API and page
 - `public/vendor/qrcode.js`: QR code generator (Kazuhiko Arase, MIT) for the big-screen lobby
 - `data/` (created on first run): your questions, what's been played, and the admin PIN — back this folder up if you care about your questions
-- `test/`: `npm test` (Node 22+) runs 141 rule, physics, AI, admin and multiplayer tests
+- `test/`: `npm test` (Node 22+) runs 166 rule, physics, AI, admin and multiplayer tests
 
 ## Adding a game
 
-Write `games/yourgame.js` exporting `meta` and `create(room)` returning `{ seatsChanged, message, view, tick? }`, a matching `public/games/yourgame.js` that calls `GN.register('yourgame', (root, api) => ...)`, then add both to `server.js` and `index.html`. `connect4.js` is the simplest to copy from.
+Write `games/yourgame.js` exporting `meta` and `create(room)` returning `{ seatsChanged, message, view, tick?, stuck? }` (`stuck()` says whether the game has to wait for someone who's away), a matching `public/games/yourgame.js` that calls `GN.register('yourgame', (root, api) => ...)`, then add both to `server.js` and `index.html`. `connect4.js` is the simplest to copy from.
 
 ## Known limits
 

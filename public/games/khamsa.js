@@ -309,9 +309,9 @@ GN.register('khamsa', (root, api) => {
     const cur = playing() ? player(now()) : null;
     put('top', q('kmTop'), v.teams.map((t, i) => `<div class="km-team ${cur && cur.team === i ? 'on' : ''}" style="--team:${t.color}">${chip(i, 'sm')}<span class="nm">${esc(t.name)}${v.team === i ? '<small>you</small>' : ''}</span>
       ${v.goal < 2 && !t.score ? '' : `<span class="km-pips" role="img" aria-label="${t.score} of ${v.goal} rows"><em>${t.score}/${v.goal}</em>${Array.from({ length: Math.max(v.goal, t.score) }, (_, k) => `<i class="${k < t.score ? 'on' : ''}"></i>`).join('')}</span>`}
-      <span class="who">${v.players.filter((p) => p.team === i).map((p) => esc(p.name)).join(', ')}</span></div>`).join('') + '<button class="km-help-b" data-act="help" aria-label="How to play">?</button>');
+      <span class="who">${v.players.filter((p) => p.team === i).map((p) => `<span ${api.napSeat(p.seat)}>${esc(p.name)}</span>`).join(', ')}</span></div>`).join('') + '<button class="km-help-b" data-act="help" aria-label="How to play">?</button>');
     const queue = playing() ? (v.lastCall ? `<em>Last call: ${v.lastCall} turn${v.lastCall > 1 ? 's' : ''} left</em>` : '')
-      + v.queue.slice(0, isScreen() ? 5 : 12).map((s, k) => `<span class="${k ? '' : 'now'} ${s === v.seat ? 'me' : ''}">${chip(player(s).team, 'sm')}${esc(nameOf(s))}${s === v.seat ? ' (you)' : ''}</span>`).join('') : '';
+      + v.queue.slice(0, isScreen() ? 5 : 12).map((s, k) => `<span class="${k ? '' : 'now'} ${s === v.seat ? 'me' : ''}" ${api.napSeat(s)}>${chip(player(s).team, 'sm')}${esc(nameOf(s))}${s === v.seat ? ' (you)' : ''}</span>`).join('') : '';
     if (put('queue', q('kmQueue'), queue)) q('kmQueue').scrollLeft = 0;
   }
 
@@ -329,6 +329,7 @@ GN.register('khamsa', (root, api) => {
     const card = picked(), act = (a, label) => `<button class="btn primary" data-act="${a}">${label}</button>`;
     if (!myTurn()) {
       const cur = player(now()), mate = cur && v.hand && cur.team === v.team;
+      if (api.awaySeat(now())) return [`${esc(nameOf(now()))} is away`, 'The computer plays this turn if they\'re not back soon.', ''];
       return [`${esc(nameOf(now()))}'s turn${mate ? ' (your team)' : ''}`, lastText(), v.idle && api.isHost ? act('nudge', 'Play for them') : ''];
     }
     if (v.stuck) return ['No move', 'Nothing in your hand can be played.', act('pass', 'Pass')];
@@ -419,8 +420,8 @@ GN.register('khamsa', (root, api) => {
     const col = (t, i) => `<div class="km-tcol" style="--team:${t.color}"><h4>${chip(i, 'sm')}${esc(t.name)}<small>${v.hands[i]} cards</small></h4>
       ${people.filter((m) => team.get(m.id) === i).map((m) => {
         const tight = v.teams.length > 2 && where !== 'tv', name = tight && host && m.bot ? m.name.replace(/^🤖\s*/, '') : m.name; // its ✕ already says it's a computer
-        const label = `<span>${m.id === api.room.host ? '👑 ' : ''}${esc(name)}${m.id === api.me && !tight ? ' (you)' : ''}</span>`;
-        return `<div class="km-tp ${m.id === api.me ? 'me' : ''}" ${host ? `data-move="${m.id}" role="button"` : ''}>${label}${m.bot && host ? `<button class="x" data-rm="${m.id}" aria-label="Remove ${esc(m.name)}">✕</button>` : ''}</div>`;
+        const label = `<span ${api.nap(m.id)}>${m.id === api.room.host ? '👑 ' : ''}${esc(name)}${m.id === api.me && !tight ? ' (you)' : ''}</span>`;
+        return `<div class="km-tp ${m.id === api.me ? 'me' : ''}" ${host ? `data-move="${m.id}" role="button"` : ''}>${label}${m.bot && host ? `<button class="x" data-rm="${m.id}" aria-label="Remove ${esc(m.name)}">✕</button>` : where !== 'tv' ? api.outBtn(m) : ''}</div>`;
       }).join('')}
       ${where !== 'tv' && team.has(api.me) && team.get(api.me) !== i ? `<button class="join" data-team="${i}">Join ${esc(t.name)}</button>` : ''}</div>`;
     return `<div class="km-teams ${v.teams.length > 2 ? 'three' : ''}" style="--n:${v.teams.length}">${v.teams.map(col).join('')}</div>`;

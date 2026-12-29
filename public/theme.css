@@ -54,8 +54,10 @@ input::placeholder { color: var(--muted); }
 /* room */
 #bar { background: var(--panel); border-bottom: 2.5px solid var(--ink); }
 #bar .t { font-weight: 700; font-size: 18px; }
-#bar .code { border: 2px solid var(--ink); color: var(--dark); background: #ffd23f; font-weight: 700; border-radius: 10px; }
+#bar .code, body.tv #bar .code { border: 2px solid var(--ink); color: var(--dark); background: #ffd23f; font-weight: 700; border-radius: 10px; }
 #leave { box-shadow: 0 3px 0 var(--ink); }
+#away { border: 2px solid var(--ink); }
+#hold .box, #ask .box { border: 2.5px solid var(--ink); box-shadow: 0 5px 0 var(--ink), inset 0 0 0 1.5px rgba(255,255,255,.16); }
 #panel { background: rgba(27,21,51,.97); color: #fff; }
 #panel h2 { font-size: 28px; font-weight: 700; }
 #panel .codeBig { font-size: 52px; font-weight: 700; color: #ffd23f; -webkit-text-stroke: 2.5px var(--ink); text-shadow: 0 5px 0 var(--ink); }

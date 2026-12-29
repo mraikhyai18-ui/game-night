@@ -25,6 +25,8 @@ class QuickDraw {
   }
 
   seated() { return this.room.seats.filter(Boolean); }
+  isAway(id) { return this.seated().some((c) => c.id === id && c.away); } // lost their connection: they sit out, and keep their score
+  stuck() { return this.seated().filter((c) => !c.away).length < 2; }
 
   seatsChanged() {
     const ids = new Set(this.seated().map((c) => c.id));
@@ -53,7 +55,7 @@ class QuickDraw {
     this.goAt = 1.5 + this.rng() * 3.5;
     this.fakeAt = this.rng() < 0.35 ? 0.6 + this.rng() * Math.max(0.2, this.goAt - 1.6) : -1;
     this.fakeShown = false;
-    this.inPlay = new Set(this.seated().map((c) => c.id));
+    this.inPlay = new Set(this.seated().filter((c) => !c.away).map((c) => c.id));
     for (const id of this.inPlay) if (!this.scores.has(id)) this.scores.set(id, 0);
     this.taps = new Map();
     this.n++;
@@ -109,7 +111,7 @@ class QuickDraw {
       if (this.phase === 'wait' && this.timer >= this.goAt) {
         this.phase = 'go'; this.timer = 0; this.dirty = true;
       }
-      const allIn = this.inPlay.size > 0 && [...this.inPlay].every((id) => this.taps.has(id));
+      const allIn = this.inPlay.size > 0 && [...this.inPlay].every((id) => this.taps.has(id) || this.isAway(id));
       if (allIn || (this.phase === 'go' && this.timer >= 2.5)) this.resolve();
     } else if (this.phase === 'result') {
       this.timer += dt;

@@ -1,6 +1,6 @@
 'use strict';
 // Nukta (نكتة): Quiplash-style head-to-head jokes. Phone UI plus a big-screen (TV) layout.
-GN.register('nukta', (root, api) => {
+GN.register('nukta', (root, api, kept) => {
   const AV = ['#ce1126', '#2f80ed', '#16a085', '#f39c12', '#8e44ad', '#d35400', '#2c3e50', '#c0392b'];
   root.innerHTML = `
     <style>
@@ -148,7 +148,7 @@ GN.register('nukta', (root, api) => {
       ${r.mult > 1 ? `<span class="nk-mult">×${r.mult} points</span>` : ''}${timed ? `<span class="nk-time">${v.left}</span>` : ''}</div>
       ${timed ? `<div class="nk-bar"><i style="width:${pct}%"></i></div>` : ''}`;
   }
-  const chips = () => (v.players ? `<div class="nk-players">${v.players.map((p) => `<span class="nk-pl ${p.done ? 'done' : ''}">${avatar(p.id, p.name)}${esc(p.name)}${p.id === api.me ? ' (you)' : ''}${p.done ? ' ✓' : ''}</span>`).join('')}</div>` : '');
+  const chips = () => (v.players ? `<div class="nk-players">${v.players.map((p) => `<span class="nk-pl ${p.done ? 'done' : ''}" ${api.nap(p.id)}>${avatar(p.id, p.name)}${esc(p.name)}${p.id === api.me ? ' (you)' : ''}${p.done ? ' ✓' : ''}</span>`).join('')}</div>` : '');
   const hostSkip = () => (api.isHost && ['write', 'vote', 'fwrite', 'fvote'].includes(v.phase) ? '<div class="nk-row"><button class="nk-btn ghost" data-act="skip">⏭ Skip the wait</button></div>' : '');
   const pending = () => (v.tasks || []).find((t) => !t.answer);
 
@@ -310,6 +310,7 @@ GN.register('nukta', (root, api) => {
   return {
     update(nv, prev) {
       v = nv;
+      if (kept) { if (v.n === kept.n) ({ draft, draftFor } = kept); kept = null; }
       if (prev && prev.phase !== v.phase) {
         if (v.phase === 'intro' || v.phase === 'vote' || v.phase === 'fvote') { api.sound('go'); api.vibrate(30); }
         if (v.phase === 'result' && v.match && v.match.res) {
@@ -323,7 +324,8 @@ GN.register('nukta', (root, api) => {
       }
       render(prev && prev.phase !== v.phase);
     },
-    room() { render(true); },
+    room() { const a = document.activeElement; render(!(a && a.id === 'nkAns')); }, // never pull the text box from under someone's thumbs
+    keep: () => (v && draft ? { n: v.n, draft, draftFor } : null), // a half-written answer survives a reconnect
     ownLobby: () => isScreen() && v && v.phase === 'lobby',
     panelExtra: () => (v && v.phase === 'lobby' ? catsHtml('panel') : ''),
     panelClick: (e) => catClick(e),

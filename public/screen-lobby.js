@@ -97,7 +97,7 @@ body.tv.tvlobby #bar { display:none; }
       for (let i = 0; i < max; i++) {
         const m = seated[i];
         if (!m) { slots += `<div class="tvl-slot empty">${i < Math.max(min, seated.length + 1) ? 'Waiting for a player…' : 'Empty seat'}</div>`; continue; }
-        slots += `<div class="tvl-slot ${seen.has(m.id) ? '' : 'new'}" style="background:${AV[Math.abs(m.id) % AV.length]}"><i>${esc((m.name || '?').replace(/^\W+/, '').slice(0, 1).toUpperCase() || '?')}</i><span>${esc(m.name)}</span>${m.id === room.host ? '<em>⭐ VIP</em>' : m.bot ? '<em style="background:rgba(0,0,0,.3);color:#fff">computer</em>' : ''}</div>`;
+        slots += `<div class="tvl-slot ${seen.has(m.id) ? '' : 'new'}" ${api.nap(m.id)} style="background:${AV[Math.abs(m.id) % AV.length]}"><i>${esc((m.name || '?').replace(/^\W+/, '').slice(0, 1).toUpperCase() || '?')}</i><span>${esc(m.name)}</span>${m.id === room.host ? '<em>⭐ VIP</em>' : m.bot ? '<em style="background:rgba(0,0,0,.3);color:#fff">computer</em>' : ''}</div>`;
       }
       seen = new Set(seated.map((m) => m.id));
       const status = !seated.length ? 'Grab your phone and scan the code to join!'

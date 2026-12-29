@@ -2,6 +2,7 @@
 // Classic Battleship, 10x10, alternate turns. Each player only ever receives their own fleet;
 // enemy ships are revealed only when sunk or at game end.
 
+const { isHere } = require('./away');
 const N = 10;
 const FLEET = [5, 4, 3, 3, 2];
 const NAMES = ['Carrier', 'Battleship', 'Cruiser', 'Submarine', 'Destroyer'];
@@ -61,6 +62,12 @@ class Battleship {
     this.winner = -1;
     this.last = null;
     this.dirty = true;
+  }
+
+  // waiting for someone who's away: it's their turn, or only their ships still have to be placed
+  stuck() {
+    const on = this.phase === 'placing' ? [0, 1].filter((s) => !this.p[s].ready) : [this.turn];
+    return on.length === 1 && !isHere(this.room.seats[on[0]]);
   }
 
   seatsChanged() {

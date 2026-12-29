@@ -70,6 +70,7 @@ async function pair(srv, game, n = 2) {
   return { cs, code };
 }
 const closeAll = (cs) => cs.forEach((c) => c.ws.close());
+const leaveAll = (cs) => cs.forEach((c) => c.send({ t: 'leave' })); // the Leave button; closing the browser only makes someone "away"
 
 test('every game is listed and every page/script is served', async () => {
   const srv = await startServer();
@@ -245,7 +246,7 @@ test('risk: host adds computer players, game runs, cards stay private, bots-only
     // private cards: every view only lists your own
     for (const c of [host, guest]) { const vv = c.latest(); assert.ok(Array.isArray(vv.myCards)); assert.ok(vv.players.every((p) => typeof p.cards === 'number')); }
     // both humans leave: room must close even though a computer is still seated
-    closeAll([host, guest]);
+    leaveAll([host, guest]);
     await new Promise((r) => setTimeout(r, 200));
     assert.equal([...srv.rooms.values()].filter((x) => x.type === 'risk').length, 0);
   } finally { await srv.close(); }
@@ -275,12 +276,12 @@ test('kithba: a question over the network, plus a watch-only TV screen', async (
     assert.ok(sv.src.startsWith('https://'));
     void pv;
     // the TV never takes a seat, even when one frees up, and never becomes host
-    a.ws.close();
+    a.send({ t: 'leave' });
     const r2 = await tv.wait((m) => m.t === 'room' && m.members.length === 3);
     assert.equal(r2.members.find((m) => m.name === 'TV').seat, -1);
     assert.notEqual(r2.host, tvm.id);
     // when every real player has gone, the room closes and the TV is sent back
-    b.ws.close(); c.ws.close();
+    leaveAll([b, c]);
     await tv.wait((m) => m.t === 'lobby', 3000);
     assert.equal([...srv.rooms.values()].filter((x) => x.type === 'kithba').length, 0);
     tv.ws.close();
@@ -330,7 +331,7 @@ test('big screen (Jackbox-style): TV opens the room, first phone is VIP, room su
     a.g({ a: 'start' });
     await tv.wait((m) => m.t === 'v' && m.phase === 'intro');
     // everyone leaves: the room stays open for the next group, back in the lobby
-    a.ws.close(); b.ws.close();
+    leaveAll([a, b]);
     r = await tv.wait((m) => m.t === 'room' && m.members.length === 1);
     assert.equal(r.host, null);
     assert.ok(srv.rooms.has(code));
@@ -340,7 +341,7 @@ test('big screen (Jackbox-style): TV opens the room, first phone is VIP, room su
     r = await tv.wait((m) => m.t === 'room' && m.members.length === 2);
     assert.equal(r.host, cj.you);
     // the screen leaving with nobody else there closes the room
-    c.ws.close();
+    c.send({ t: 'leave' });
     await tv.wait((m) => m.t === 'room' && m.members.length === 1);
     tv.ws.close();
     for (let i = 0; i < 40 && srv.rooms.has(code); i++) await new Promise((res) => setTimeout(res, 25));
@@ -603,12 +604,12 @@ test('spectator promotion, host handover, empty room cleanup', async () => {
     const { cs: [a, b, c] } = await pair(srv, 'connect4', 3);
     const r = c.latest('room');
     assert.equal(r.members.find((m) => m.name === 'P2').seat, -1);
-    a.ws.close();
+    a.send({ t: 'leave' });
     const r2 = await c.wait((m) => m.t === 'room' && m.members.length === 2);
     assert.equal(r2.members.find((m) => m.name === 'P2').seat, 0, 'spectator took the free seat');
     assert.equal(r2.host, r2.members.find((m) => m.name === 'P1').id, 'host moved on');
     await c.wait((m) => m.t === 'toast' && /seat/.test(m.msg));
-    b.ws.close(); c.ws.close();
+    leaveAll([b, c]);
     await new Promise((res) => setTimeout(res, 150));
     assert.equal(srv.rooms.size, 0);
   } finally { await srv.close(); }
@@ -774,5 +775,337 @@ test('golf over the network: solo start, a shot flies, the other phone and the T
     const tvv = await tv.wait((m) => m.t === 'v' && m.phase === 'play');
     assert.ok(!tvv.me && tvv.players.length === 2, 'the TV gets the leaderboard, no ball of its own');
     closeAll([a, b, tv]);
+  } finally { await srv.close(); }
+});
+
+// ---------- phones that drop out and come back ----------
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+const drop = (c) => { c.ws.close(); }; // what a phone does when its screen locks
+const member = (r, name) => r.members.find((m) => m.name === name) || {};
+async function rejoin(srv, key, extra = {}) { const c = client(srv.port); await c.ready; c.send({ t: 'rejoin', key, ...extra }); return c; }
+const joined = (c) => c.latest('joined');
+const seatApi = async (srv, body) => (await fetch(`${srv.url}/api/seat`, { method: 'POST', body: JSON.stringify(body) })).json();
+
+test('away: a phone that drops out keeps its seat, its cards and its place, and gets them back with its key', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [host, sara], code } = await pair(srv, 'khamsa');
+    host.g({ a: 'start' });
+    const before = await sara.wait((m) => m.t === 'v' && m.phase === 'play');
+    const { key, you } = joined(sara);
+    assert.match(key, /^[0-9a-f]{32}$/);
+    drop(sara);
+    const r = await host.wait((m) => m.t === 'room' && member(m, 'P1').away);
+    assert.equal(r.members.length, 2);
+    assert.ok(member(r, 'P1').left > 290 && member(r, 'P1').left <= 300, 'kept for five minutes');
+    assert.equal(host.latest('left'), null, 'nobody is told she left');
+    assert.equal(host.latest().phase, 'play');
+    const again = await rejoin(srv, key);
+    const j = await again.wait((m) => m.t === 'joined');
+    assert.deepEqual([j.you, j.code, j.game, j.back, j.key], [you, code, 'khamsa', true, key]);
+    const v = await again.wait((m) => m.t === 'v');
+    assert.equal(v.phase, 'play');
+    assert.deepEqual(v.hand, before.hand);
+    assert.equal(v.seat, before.seat);
+    const r2 = await host.wait((m) => m.t === 'room' && !member(m, 'P1').away);
+    assert.equal(member(r2, 'P1').id, you);
+    assert.equal(srv.rooms.size, 1);
+    // the key is the only way in, so nobody else may ever see it
+    const seen = JSON.stringify(host.inbox) + await (await fetch(srv.url + '/api/rooms')).text() + await (await fetch(srv.url + '/api/info')).text();
+    assert.ok(!seen.includes(key));
+    closeAll([host, again]);
+  } finally { await srv.close(); }
+});
+
+test('away: the seat is given up after the hold; a late phone is told, and can join afresh', async () => {
+  const srv = await startServer({ hold: 0.4 });
+  try {
+    const { cs: [a, b], code } = await pair(srv, 'connect4');
+    await a.wait((m) => m.t === 'v' && m.phase === 'play');
+    const { key } = joined(b);
+    drop(b);
+    const left = await a.wait((m) => m.t === 'left');
+    assert.deepEqual([left.name, left.why], ['P1', 'late']);
+    await a.wait((m) => m.t === 'v' && m.phase === 'waiting');
+    const late = await rejoin(srv, key, { code });
+    assert.equal((await late.wait((m) => m.t === 'gone')).open, true, 'the table is still there');
+    late.send({ t: 'join', name: 'P1', mode: 'code', code, key });
+    assert.equal((await late.wait((m) => m.t === 'joined')).back, undefined);
+    // when everyone has been gone for that long, the room closes
+    drop(a); drop(late);
+    await nap(700);
+    assert.equal(srv.rooms.size, 0);
+    const c = await rejoin(srv, key, { code });
+    assert.equal((await c.wait((m) => m.t === 'gone')).open, false);
+    drop(c);
+  } finally { await srv.close(); }
+});
+
+test('away: only the Leave button really quits', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b] } = await pair(srv, 'battleship');
+    const { key } = joined(b);
+    b.send({ t: 'leave' });
+    assert.equal((await a.wait((m) => m.t === 'left')).why, undefined);
+    assert.equal((await a.wait((m) => m.t === 'room' && m.members.length === 1)).members[0].name, 'P0');
+    const c = await rejoin(srv, key); await c.wait((m) => m.t === 'gone');
+    closeAll([a, b, c]);
+  } finally { await srv.close(); }
+});
+
+test('away: alone against computers, the game waits for you', async () => {
+  const srv = await startServer();
+  try {
+    const a = client(srv.port); await a.ready;
+    a.send({ t: 'join', name: 'Mo', mode: 'create', game: 'risk' });
+    const { key } = await a.wait((m) => m.t === 'joined');
+    for (let i = 0; i < 2; i++) a.send({ t: 'bot', op: 'add' });
+    await a.wait((m) => m.t === 'room' && m.members.length === 3);
+    const room = [...srv.rooms.values()][0]; room.game.botDelay = 0.01;
+    a.g({ a: 'start' }); await a.wait((m) => m.t === 'v' && m.players);
+    drop(a); await nap(60);
+    assert.equal(room.still, true);
+    const n = room.game.n; await nap(300);
+    assert.equal(room.game.n, n, 'the computers do not play on by themselves');
+    const b = await rejoin(srv, key); await b.wait((m) => m.t === 'v' && m.players);
+    assert.equal(b.latest('room').still, false);
+    closeAll([b]);
+  } finally { await srv.close(); }
+});
+
+test('away: a second tab asks first; taking over sends the old one away for good', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b] } = await pair(srv, 'connect4');
+    const { key, you } = joined(a);
+    const tab = await rejoin(srv, key);
+    assert.equal((await tab.wait((m) => m.t === 'busy')).game, 'connect4');
+    tab.send({ t: 'rejoin', key, take: true });
+    assert.equal((await tab.wait((m) => m.t === 'joined')).you, you);
+    await a.wait((m) => m.t === 'moved');
+    await nap(80);
+    const r = b.latest('room');
+    assert.equal(r.members.length, 2, 'never listed twice');
+    assert.ok(!member(r, 'P0').away, 'the old connection closing does not make the player away');
+    closeAll([tab, b]);
+  } finally { await srv.close(); }
+});
+
+test('away: a connection that died without a goodbye does not lock its owner out', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b] } = await pair(srv, 'connect4');
+    const { key, you } = joined(b);
+    for (const m of [...srv.rooms.values()][0].members) m.seen -= 30; // the server hasn't heard from either phone for 30 s
+    const c = await rejoin(srv, key);
+    assert.equal((await c.wait((m) => m.t === 'joined')).you, you);
+    closeAll([a, c]);
+  } finally { await srv.close(); }
+});
+
+test('away: joining with the code gives the same phone its seat back; the same name from another phone is asked', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b], code } = await pair(srv, 'quickdraw');
+    const { key, you } = joined(b), hostId = joined(a).you;
+    drop(b); await a.wait((m) => m.t === 'room' && member(m, 'P1').away);
+    // the shared link opened again on the same phone
+    const c = client(srv.port); await c.ready;
+    c.send({ t: 'join', name: 'P1', mode: 'code', code, key });
+    let j = await c.wait((m) => m.t === 'joined'); assert.equal(j.you, you); assert.equal(j.back, true);
+    drop(c); await a.next((m) => m.t === 'room' && member(m, 'P1').away);
+    // another phone or browser, which doesn't have the key
+    const d = client(srv.port); await d.ready;
+    d.send({ t: 'join', name: 'p1', mode: 'code', code });
+    assert.equal((await d.wait((m) => m.t === 'twin')).name, 'P1');
+    assert.equal(a.latest('room').members.length, 2, 'nothing happens until they answer');
+    const e = client(srv.port); await e.ready;
+    e.send({ t: 'join', name: 'P1', mode: 'code', code, fresh: true }); // "No, I'm someone else"
+    j = await e.wait((m) => m.t === 'joined'); assert.notEqual(j.you, you);
+    d.send({ t: 'join', name: 'p1', mode: 'code', code, claim: true }); // "Yes, that's me"
+    j = await d.wait((m) => m.t === 'joined'); assert.equal(j.you, you);
+    assert.equal(a.latest('room').members.length, 3);
+    // someone who's here is never offered to a namesake
+    const f = client(srv.port); await f.ready;
+    f.send({ t: 'join', name: 'P0', mode: 'code', code, claim: true });
+    j = await f.wait((m) => m.t === 'joined'); assert.notEqual(j.you, hostId);
+    closeAll([a, d, e, f]);
+  } finally { await srv.close(); }
+});
+
+test('away: starting something else gives the kept seat up straight away', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b] } = await pair(srv, 'connect4');
+    const { key } = joined(b); drop(b);
+    await a.wait((m) => m.t === 'room' && member(m, 'P1').away);
+    const c = client(srv.port); await c.ready;
+    c.send({ t: 'join', name: 'P1', mode: 'create', game: 'golf', key });
+    await c.wait((m) => m.t === 'joined' && m.game === 'golf');
+    await a.wait((m) => m.t === 'room' && m.members.length === 1);
+    closeAll([a, c]);
+  } finally { await srv.close(); }
+});
+
+test('away: the crown moves on after a while and comes back with its owner; the acting host can remove someone', async () => {
+  const srv = await startServer({ hostGrace: 0.2 });
+  try {
+    const { cs: [a, b, c] } = await pair(srv, 'kithba', 3);
+    const ids = [a, b, c].map((x) => joined(x).you), { key } = joined(a);
+    drop(a);
+    let r = await b.wait((m) => m.t === 'room' && member(m, 'P0').away);
+    assert.equal(r.host, ids[0], 'not at once: it may be a short glance at another app');
+    r = await b.wait((m) => m.t === 'room' && m.host === ids[1]);
+    drop(c); await b.wait((m) => m.t === 'room' && member(m, 'P2').away);
+    const a2 = await rejoin(srv, key);
+    r = await b.wait((m) => m.t === 'room' && m.host === ids[0]);
+    b.send({ t: 'drop', id: ids[2] }); await nap(80);
+    assert.equal(b.latest('room').members.length, 3, 'only the host can remove someone');
+    a2.send({ t: 'drop', id: ids[1] }); await nap(80);
+    assert.equal(b.latest('room').members.length, 3, 'and only someone who is away');
+    a2.send({ t: 'drop', id: ids[2] });
+    const left = await b.wait((m) => m.t === 'left');
+    assert.deepEqual([left.name, left.why], ['P2', 'host']);
+    await nap(50); assert.equal(b.latest('room').members.length, 2);
+    closeAll([a2, b]);
+  } finally { await srv.close(); }
+});
+
+test('away: two-player games let you finish your move, then wait; the seat of a phone in another app never runs out', async () => {
+  const srv = await startServer({ hold: 0.5 });
+  try {
+    const { cs: [a, b] } = await pair(srv, 'connect4');
+    const v = await a.wait((m) => m.t === 'v' && m.phase === 'play');
+    const [cur, other] = v.turn === 0 ? [a, b] : [b, a];
+    other.send({ t: 'here', on: false }); // an Android phone: still connected, but showing another app
+    let r = await cur.wait((m) => m.t === 'room' && m.members.some((x) => x.away));
+    assert.equal(r.members.find((x) => x.away).left, undefined);
+    assert.equal(r.still, false);
+    cur.g({ a: 'drop', col: 2 });
+    r = await cur.wait((m) => m.t === 'room' && m.still);
+    await nap(700);
+    assert.equal(cur.latest('room').members.length, 2, 'still connected, so the seat stays');
+    other.send({ t: 'here', on: true });
+    r = await cur.next((m) => m.t === 'room');
+    assert.equal(r.still, false); assert.ok(!r.members.some((x) => x.away));
+    other.g({ a: 'drop', col: 2 });
+    await cur.wait((m) => m.t === 'v' && m.board.filter((x) => x >= 0).length === 2);
+    // the host can take someone out who's only looking at another app, and their phone is told
+    b.send({ t: 'here', on: false }); await a.wait((m) => m.t === 'room' && member(m, 'P1').away);
+    a.send({ t: 'drop', id: joined(b).you });
+    await b.wait((m) => m.t === 'out');
+    await a.wait((m) => m.t === 'v' && m.phase === 'waiting');
+    closeAll([a, b]);
+  } finally { await srv.close(); }
+});
+
+test('away: table tennis stops at once, and counts in when both are back', async () => {
+  const srv = await startServer({ countIn: 0.4 });
+  try {
+    const { cs: [a, b] } = await pair(srv, 'pong');
+    await a.wait((m) => m.t === 'v' && m.phase === 'serve');
+    const { key } = joined(b), room = [...srv.rooms.values()][0];
+    room.game.match.score = [5, 3];
+    drop(b);
+    await a.wait((m) => m.t === 'room' && m.still);
+    await nap(50); a.inbox.length = 0; await nap(150);
+    assert.equal(a.inbox.filter((m) => m.t === 'v').length, 0, 'the ball stands still');
+    const c = await rejoin(srv, key);
+    const r = await a.wait((m) => m.t === 'room' && !m.still);
+    assert.equal(r.countIn, 1);
+    await a.wait((m) => m.t === 'room' && !m.still && m.countIn === 0);
+    const v = await a.next((m) => m.t === 'v');
+    assert.deepEqual(v.sc, [5, 3], 'and the score is what it was');
+    // no count-in when the host stops waiting: there's no match left to count in
+    drop(c); await a.next((m) => m.t === 'room' && m.still);
+    a.send({ t: 'drop', id: joined(c).you });
+    await a.wait((m) => m.t === 'room' && m.members.length === 1);
+    await nap(60);
+    assert.ok(a.inbox.filter((m) => m.t === 'room').every((m) => !m.countIn));
+    assert.equal(a.latest('room').still, false); assert.equal(a.latest().phase, 'waiting');
+    closeAll([a]);
+  } finally { await srv.close(); }
+});
+
+test('away: a TV gives up nothing and gets nothing: it just comes back; an away player keeps the room open', async () => {
+  const srv = await startServer({ hold: 0.8 });
+  try {
+    const tv = client(srv.port), a = client(srv.port); await Promise.all([tv.ready, a.ready]);
+    tv.send({ t: 'join', name: 'TV', mode: 'screen', game: 'kithba' });
+    const { code, key } = await tv.wait((m) => m.t === 'joined');
+    assert.equal(key, '', 'a screen has no seat, so no key');
+    a.send({ t: 'join', name: 'Ali', mode: 'code', code }); const aj = await a.wait((m) => m.t === 'joined');
+    drop(a); await tv.wait((m) => m.t === 'room' && m.members.some((x) => x.away));
+    drop(tv); await nap(60);
+    assert.ok(srv.rooms.has(code));
+    const tv2 = client(srv.port); await tv2.ready;
+    tv2.send({ t: 'join', name: 'TV', mode: 'code', code, watch: true });
+    await tv2.wait((m) => m.t === 'joined');
+    const a2 = await rejoin(srv, aj.key); await a2.wait((m) => m.t === 'joined');
+    assert.equal(tv2.latest('room').host, aj.you);
+    drop(a2);
+    const r = await tv2.wait((m) => m.t === 'room' && m.members.length === 1, 3000);
+    assert.equal(r.host, null, 'the hold ran out: back to an empty lobby for the next players');
+    assert.ok(srv.rooms.has(code));
+    drop(tv2);
+  } finally { await srv.close(); }
+});
+
+test('away: a game cannot start until enough people are really there', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b] } = await pair(srv, 'khamsa');
+    drop(b); await a.wait((m) => m.t === 'room' && member(m, 'P1').away);
+    a.g({ a: 'start' });
+    assert.equal((await a.wait((m) => m.t === 'toast')).msg, 'P1 is away and has to open the game first');
+    assert.equal((await a.wait((m) => m.t === 'v')).phase, 'lobby');
+    a.send({ t: 'bot', op: 'add' }); await a.wait((m) => m.t === 'room' && m.members.length === 3);
+    a.g({ a: 'start' });
+    await a.wait((m) => m.t === 'v' && m.phase === 'play');
+    closeAll([a]);
+  } finally { await srv.close(); }
+});
+
+test('away: the home page can ask about a kept seat and give it up; empty tables are not advertised', async () => {
+  const srv = await startServer();
+  try {
+    const a = client(srv.port), b = client(srv.port); await Promise.all([a.ready, b.ready]);
+    a.send({ t: 'join', name: 'Ali', mode: 'quick', game: 'connect4' }); const { key, code } = await a.wait((m) => m.t === 'joined');
+    assert.deepEqual(await seatApi(srv, { key }), { ok: true, code, game: 'connect4', name: 'Ali', live: true, left: 300 });
+    assert.equal((await (await fetch(srv.url + '/api/rooms')).json()).length, 1);
+    drop(a); await nap(60);
+    const s = await seatApi(srv, { key });
+    assert.equal(s.live, false); assert.ok(s.left > 290);
+    assert.deepEqual(await (await fetch(srv.url + '/api/rooms')).json(), [], 'nobody is there');
+    b.send({ t: 'join', name: 'Bee', mode: 'quick', game: 'connect4' });
+    assert.notEqual((await b.wait((m) => m.t === 'joined')).code, code, 'and a stranger is not sent to wait there');
+    assert.deepEqual(await seatApi(srv, { key: 'nonsense' }), { ok: false });
+    for (const body of ['', '{', '[]', '"x"', 'null', '{"key":123}', '{"key":{"a":1}}']) assert.deepEqual(await (await fetch(srv.url + '/api/seat', { method: 'POST', body })).json(), { ok: false });
+    assert.deepEqual(await seatApi(srv, { key, quit: true }), { ok: false });
+    assert.ok(!srv.rooms.has(code));
+    closeAll([b]);
+  } finally { await srv.close(); }
+});
+
+test('away: playing, or a ping, shows that someone is here after all: nobody can get stuck marked as away', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b] } = await pair(srv, 'connect4');
+    const v = await a.wait((m) => m.t === 'v' && m.phase === 'play');
+    const [cur, other] = v.turn === 0 ? [a, b] : [b, a];
+    cur.send({ t: 'here', on: false });
+    await other.wait((m) => m.t === 'room' && m.still);
+    cur.g({ a: 'drop', col: 3 }); // the phone never said it was back, but here's a move
+    const moved = await other.wait((m) => m.t === 'v' && m.board.some((x) => x >= 0));
+    assert.notEqual(moved.turn, v.turn);
+    assert.ok(!other.latest('room').members.some((m) => m.away));
+    assert.match((await other.wait((m) => m.t === 'toast')).msg, /is back/);
+    cur.send({ t: 'ping', ts: 1, on: false }); await other.wait((m) => m.t === 'room' && m.members.some((x) => x.away));
+    cur.send({ t: 'ping', ts: 2, on: true }); await nap(80);
+    assert.ok(!other.latest('room').members.some((m) => m.away));
+    cur.send({ t: 'ping', ts: 3 }); await nap(40); // an older page doesn't say
+    assert.ok(!other.latest('room').members.some((m) => m.away));
+    closeAll([a, b]);
   } finally { await srv.close(); }
 });

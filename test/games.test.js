@@ -2018,3 +2018,169 @@ test('khamsa: you only ever see your own hand', () => {
   assert.ok(v.players.every((p) => !('hand' in p)));
   assert.ok(!('discard' in v));
 });
+
+// ---------------- People whose phone is locked or in another app ----------------
+// what the server does to a member: off(m) as time passes, back(m) when the game is on their screen again
+const away = require('../games/away');
+const off = (m, secs = 0.02, lost = true) => { m.away = lost; m.awayFor = secs; };
+const back = (m) => { m.away = false; m.awayFor = 0; m.covered = false; };
+const pass = (g, people, secs, dt = 0.1) => { for (let t = 0; t < secs - 1e-9; t += dt) { for (const m of people) m.awayFor += dt; g.tick(dt); } };
+
+test('away: a round waits ten seconds for someone who has gone, then goes on without them', () => {
+  const g = {}, here = { id: 1 }, gone = { id: 2, away: true, awayFor: 0.1 };
+  const secsToGo = (missing) => { let t = 0; while (!away.moveOn(g, missing, 0.5)) { t += 0.5; for (const m of missing) if (m.awayFor) m.awayFor += 0.5; if (t > 60) return Infinity; } return t; };
+  assert.equal(secsToGo([]), 0);
+  assert.equal(secsToGo([here]), Infinity, 'nobody is hurried while they are here');
+  assert.equal(secsToGo([here, gone]), Infinity);
+  assert.ok(secsToGo([{ id: 3, away: true, awayFor: 0.1 }]) >= 9);
+  const slept = { id: 3, away: true, awayFor: 200 }; // e.g. a phone that fell asleep while everyone watched the scores on the TV
+  const first = secsToGo([slept]); assert.ok(first >= 9 && first <= 10.5, 'still gets a fair chance to wake up');
+  assert.equal(secsToGo([slept]), 0, 'but someone who missed one is not waited for again and again');
+  back(slept); slept.awayFor = 3; assert.ok(secsToGo([slept]) >= 9, 'until they have been back');
+});
+
+test('away: khamsa waits 30 seconds into an away player\'s turn, then the computer plays it; back means back', () => {
+  const { g, m, on } = khamsaRoom(3, { delay: 0.5 });
+  const sara = m[1];
+  on(0); off(sara);
+  pass(g, [sara], 90); // her phone has been asleep for ages, but it isn't her turn
+  assert.equal(g.cur, 0, 'the player who is here may think as long as they like');
+  on(1); const cards = g.players[1].hand.slice();
+  pass(g, [sara], 29);
+  assert.equal(g.cur, 1, 'she gets her full 30 seconds to wake the phone');
+  assert.equal(g.idle, false, 'no "Play for them" button as well');
+  pass(g, [sara], 3);
+  assert.notEqual(g.cur, 1, 'then the computer plays');
+  assert.notDeepEqual(g.players[1].hand, cards);
+  assert.equal(g.players[1].ctrl, `human:${sara.id}`, 'and it is still her seat');
+  assert.equal(g.nameOf(1), 'P2');
+  on(1); pass(g, [sara], 9); assert.equal(g.cur, 1);
+  pass(g, [sara], 3); assert.notEqual(g.cur, 1, 'her next turns are quicker while she stays away');
+  on(1); pass(g, [sara], 5); back(sara);
+  run(g, 60, 0.1);
+  assert.equal(g.cur, 1, 'back in time: her turn is hers');
+  assert.equal(g.idle, true);
+  off(sara); pass(g, [sara], 25); assert.equal(g.cur, 1, 'and a new absence starts from the full 30 seconds');
+});
+
+test('away: the computer never plays on when nobody is there to wait for it', () => {
+  const { g, m, on } = khamsaRoom(3, { bots: [1, 2], delay: 0.2 });
+  on(0); off(m[0]);
+  pass(g, [m[0]], 200);
+  assert.equal(g.cur, 0, 'alone against computers: your turn keeps');
+  const two = khamsaRoom(2, { delay: 0.2 });
+  two.on(0); off(two.m[0]); off(two.m[1]);
+  pass(two.g, two.m, 200);
+  assert.equal(two.g.cur, 0);
+});
+
+test('away: risk hands an away player\'s turn to the computer after 30 seconds, and says so once', () => {
+  const room = fakeRoom(3, 6);
+  const g = risk.create(room, { rng: seeded(8), botDelay: 0.05 });
+  g.message(room.members[0], { a: 'start' });
+  const seat = g.cur, m = room.seats[seat], turn = g.turnNo;
+  off(m); pass(g, [m], 29.5);
+  assert.equal(g.turnNo, turn); assert.equal(g.phase, 'reinforce');
+  pass(g, [m], 60, 0.05);
+  assert.ok(g.turnNo > turn, 'the turn got finished');
+  assert.equal(g.log.filter((l) => /is away, so the computer plays/.test(l.text)).length, 1);
+  assert.equal(g.isAI(seat), false);
+  assert.ok(!/AI/.test(g.nameOf(seat)));
+  // the next player is here, and is left alone
+  const cur = g.cur, t2 = g.turnNo; pass(g, [m], 120);
+  assert.equal(g.cur, cur); assert.equal(g.turnNo, t2);
+});
+
+test('away: risk in the middle of your own turn: a glance at another app does not cost you the rest of it', () => {
+  const room = fakeRoom(2, 6);
+  const g = risk.create(room, { rng: seeded(3), botDelay: 0.05 });
+  g.message(room.members[0], { a: 'start' });
+  const m = room.seats[g.cur], turn = g.turnNo;
+  run(g, 100, 0.1);                       // thinking for a long time
+  off(m); pass(g, [m], 20); back(m);      // 20 seconds away
+  assert.equal(g.turnNo, turn); assert.equal(g.phase, 'reinforce');
+});
+
+test('away: kithba goes on without someone who has gone, keeps their score, and takes their answer if they make it back', () => {
+  const room = fakeRoom(3, 8);
+  const g = kithba.create(room, { rng: seeded(4), speed: 1 });
+  g.start(); g.scores.set(3, 700);
+  while (g.phase !== 'lie') g.tick(0.1);
+  const [a, b, c] = room.members;
+  g.message(a, { a: 'lie', text: 'one lie' }); off(c);
+  pass(g, [c], 15); assert.equal(g.phase, 'lie', 'P2 is here and still writing');
+  g.message(b, { a: 'lie', text: 'two lie' });
+  pass(g, [c], 8); assert.equal(g.phase, 'lie', 'P3 has ten seconds to wake her phone up');
+  pass(g, [c], 3); assert.equal(g.phase, 'pick', 'then the round goes on');
+  assert.equal(g.stuck(), false);
+  g.message(a, { a: 'pick', opt: g.cur.options.find((o) => o.truth).id }); g.message(b, { a: 'pick', opt: g.cur.options.find((o) => o.truth).id });
+  back(c); g.tick(0.1); assert.equal(g.phase, 'pick', 'but she is back now, so the round waits for her');
+  g.message(c, { a: 'pick', opt: g.cur.options.find((o) => o.truth).id });
+  g.tick(0.1); assert.equal(g.phase, 'reveal');
+  assert.ok(g.scores.get(3) > 700);
+});
+
+test('away: with only two in kithba the clock stops for the one who is away, but never interrupts the one who is writing', () => {
+  const room = fakeRoom(2, 8);
+  const g = kithba.create(room, { rng: seeded(4), speed: 1 });
+  g.start(); while (g.phase !== 'lie') g.tick(0.1);
+  const [a, b] = room.members;
+  off(b, 40); assert.equal(g.stuck(), false, 'P1 is still writing');
+  g.message(a, { a: 'lie', text: 'one lie' });
+  assert.equal(g.stuck(), true);
+  g.timer = 1; back(b); assert.equal(g.stuck(), false);
+  g.resumed(); assert.ok(g.timer >= 20, 'and gets a fair amount of time on returning');
+  g.message(b, { a: 'lie', text: 'two lie' }); off(b, 40);
+  assert.equal(g.stuck(), false, 'already answered: a sleeping phone holds nothing up');
+});
+
+test('away: nukta goes on with three or more, stops below that, and computer players count', () => {
+  const start = (n, bots = 0) => {
+    const room = fakeRoom(n, 8); room.members.slice(n - bots).forEach((m) => { m.bot = true; });
+    const g = nukta.create(room, { rng: seeded(6), speed: 1, botDelay: 0 });
+    g.message(room.members[0], { a: 'start' }); while (g.phase !== 'write') g.tick(0.1);
+    return { room, g, answer: (m) => g.tasksOf(m.id).forEach((t) => g.message(m, { a: 'answer', mi: t.mi, text: `joke ${m.id} ${t.mi}` })) };
+  };
+  const four = start(4), gone = four.room.members[3];
+  four.room.members.slice(0, 3).forEach(four.answer); off(gone);
+  assert.equal(four.g.stuck(), false);
+  pass(four.g, [gone], 8); assert.equal(four.g.phase, 'write');
+  pass(four.g, [gone], 4); assert.notEqual(four.g.phase, 'write');
+  const three = start(3); three.room.members.slice(0, 2).forEach(three.answer);
+  assert.equal(three.g.stuck(), false); off(three.room.members[2], 50); assert.equal(three.g.stuck(), true);
+  const mixed = start(4, 2), m = mixed.room.members; mixed.answer(m[0]); mixed.g.tick(0.1); off(m[1], 50); // two people, two computers
+  assert.equal(mixed.g.stuck(), false, 'one person and two computers can play on');
+});
+
+test('away: quick draw leaves out whoever lost their connection, and keeps their score', () => {
+  const room = fakeRoom(3, 8);
+  const g = quickdraw.create(room, { rng: seeded(2) });
+  g.message(room.members[0], { a: 'start' }); g.scores.set(2, 3);
+  off(room.members[1]);
+  while (g.phase !== 'go') g.tick(0.05);
+  g.message(room.members[0], { a: 'tap', ms: 300 }); g.message(room.members[2], { a: 'tap', ms: 400 });
+  g.tick(0.05); assert.equal(g.phase, 'result', 'the round does not wait for the missing tap');
+  while (g.phase === 'result') g.tick(0.1);
+  assert.deepEqual([...g.inPlay], [1, 3]);
+  assert.equal(g.stuck(), false); assert.equal(g.scores.get(2), 3);
+  off(room.members[2]); assert.equal(g.stuck(), true, 'one player left is not a duel');
+  back(room.members[1]); while (g.phase !== 'result') g.tick(0.1); while (g.phase === 'result') g.tick(0.1);
+  assert.ok(g.inPlay.has(2)); assert.equal(g.scores.get(2), 3);
+});
+
+test('away: the two-player games stand still only when it is the away player\'s move', () => {
+  const c4 = fakeRoom(2, 2), g = connect4.create(c4, {}); g.seatsChanged();
+  const other = 1 - g.turn, cur = g.turn;
+  off(c4.members[other], 60); assert.equal(g.stuck(), false, 'you can finish your own move');
+  g.message(c4.members[cur], { a: 'drop', col: 3 }); assert.equal(g.stuck(), true);
+  back(c4.members[other]); assert.equal(g.stuck(), false);
+  const bs = fakeRoom(2, 2), b = battleship.create(bs, { rng: seeded(9) }); b.seatsChanged();
+  off(bs.members[1], 60); assert.equal(b.stuck(), false, 'place your ships in peace');
+  b.message(bs.members[0], { a: 'ready' }); assert.equal(b.stuck(), true);
+  back(bs.members[1]); b.message(bs.members[1], { a: 'ready' }); assert.equal(b.phase, 'battle');
+  off(bs.members[b.turn], 5); assert.equal(b.stuck(), true); back(bs.members[b.turn]); off(bs.members[1 - b.turn], 5); assert.equal(b.stuck(), false);
+  const ch = fakeRoom(2, 2), c = cornhole.create(ch, { sync: true }); c.seatsChanged();
+  off(ch.members[c.turn], 5); assert.equal(c.stuck(), true); c.phase = 'flying'; assert.equal(c.stuck(), false, 'a bag in the air still lands');
+  const pg = fakeRoom(2, 2), p = require('../games/pong').create(pg, {}); p.seatsChanged();
+  assert.equal(p.stuck(), false); off(pg.members[1], 0.1, false); assert.equal(p.stuck(), true, 'table tennis needs both, all the time');
+});

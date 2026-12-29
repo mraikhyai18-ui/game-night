@@ -447,7 +447,7 @@ GN.register('risk', (root, api) => {
   const curP = () => v.players.find((p) => p.seat === v.cur);
   const nameT = (i) => api.esc(M.NAMES[i]);
   function renderTop() {
-    q('rkTop').innerHTML = v.players.map((p) => `<div class="rk-p ${p.seat === v.cur && v.phase !== 'over' ? 'cur' : ''} ${p.alive ? '' : 'dead'}">
+    q('rkTop').innerHTML = v.players.map((p) => `<div class="rk-p ${p.seat === v.cur && v.phase !== 'over' ? 'cur' : ''} ${p.alive ? '' : 'dead'}" ${api.napSeat(p.seat)}>
       <i style="background:${p.color}"></i>${api.esc(p.name)}${p.seat === api.seat ? ' (you)' : ''}
       <small>${p.terr}🏳 ${p.armies}⚔ ${p.cards}🃏</small></div>`).join('');
     const n = v.myCards.length;
@@ -470,7 +470,8 @@ GN.register('risk', (root, api) => {
     if (!myTurn()) {
       const phaseTxt = { reinforce: 'is reinforcing', attack: 'is attacking', occupy: 'is moving in', fortify: 'is fortifying' }[v.phase] || '';
       const last = v.log.length ? v.log[v.log.length - 1].text : '';
-      bar.innerHTML = `<h4>${who}${api.esc(cp.name)} ${phaseTxt}…</h4><p>${api.esc(last)}</p>`;
+      const away = api.awaySeat(cp.seat) && !/is away, so/.test(last) && v.phase === 'reinforce';
+      bar.innerHTML = `<h4>${who}${api.esc(cp.name)} ${away ? 'is away' : `${phaseTxt}…`}</h4><p>${away ? 'The computer plays this turn if they\'re not back soon.' : api.esc(last)}</p>`;
       return;
     }
     if (v.phase === 'reinforce') {

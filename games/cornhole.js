@@ -6,6 +6,7 @@
 
 const path = require('path');
 const PH = require('./cornhole-physics');
+const { isHere } = require('./away');
 
 // One shared background thread for all cornhole rooms (lazy). Tests pass { sync: true }.
 let worker = null, jobId = 0;
@@ -83,6 +84,8 @@ class Cornhole {
     this.phase = 'aim';
     this.dirty = true;
   }
+
+  stuck() { return this.phase === 'aim' && !isHere(this.room.seats[this.turn]); } // it's the turn of someone who's away
 
   seatsChanged() {
     const full = !!(this.room.seats[0] && this.room.seats[1]);

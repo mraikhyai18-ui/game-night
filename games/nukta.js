@@ -8,6 +8,7 @@
 const PROMPTS = require('./nukta-prompts');
 const { UsedSet } = require('./play-history');
 const { CATEGORIES, IDS: CAT_IDS, ADULT, DEFAULT_ON, catOf } = require('./nukta-categories');
+const { isHere, moveOn } = require('./away');
 
 // The host picks how many head-to-head rounds come before The Last Nukta.
 // Round 1 is worth x1, every later round x2, the final x3.
@@ -276,6 +277,24 @@ class Nukta {
     this.dirty = true;
   }
 
+  // ---------- people who are away (phone locked, or in another app) ----------
+  missing() { // who still has to answer or vote
+    const c = this.cur, people = (ids, done) => ids.map((id) => this.member(id)).filter((m) => m && !done(m.id));
+    const writers = () => c.players.filter((id) => this.member(id) && this.member(id).seat >= 0);
+    switch (this.phase) {
+      case 'write': return people(writers(), (id) => this.doneWriting(id));
+      case 'vote': return people(this.voters(c.matches[c.mi]), (id) => c.matches[c.mi].votes.has(id));
+      case 'fwrite': return people(writers(), (id) => c.answers.has(id));
+      case 'fvote': return people(this.finalVoters(), (id) => (c.votes.get(id) || new Set()).size >= this.finalQuota(id));
+      default: return [];
+    }
+  }
+  stuck() { // everyone here is done, and there are too few of them to play on without the others
+    const m = this.cur ? this.missing() : [];
+    return m.length > 0 && !m.some(isHere) && this.seated().filter(isHere).length < 3;
+  }
+  resumed() { if (this.cur && this.missing().length) this.timer = Math.max(this.timer, 20 / this.speed); } // time to answer for whoever just got back
+
   // ---------- events ----------
   seatsChanged() {
     for (const m of this.room.members) this.names.set(m.id, m.name);
@@ -379,18 +398,16 @@ class Nukta {
     const secs = Math.ceil(Math.max(0, this.timer));
     if (secs !== this.lastSecs) { this.lastSecs = secs; this.dirty = true; }
     this.botsAct();
-    const writers = () => c.players.filter((id) => this.member(id) && this.member(id).seat >= 0);
     switch (this.phase) {
       case 'intro':
         if (this.timer <= 0) this.setPhase(c.final ? 'fwrite' : 'write', c.final ? 'FWRITE' : 'WRITE');
         break;
       case 'write':
-        if (this.timer <= 0 || writers().every((id) => this.doneWriting(id))) this.endWriting();
+        if (this.timer <= 0 || moveOn(this, this.missing(), dt)) this.endWriting();
         break;
       case 'vote': {
         const m = c.matches[c.mi];
-        const vs = this.voters(m);
-        if (this.timer <= 0 || (vs.length && vs.every((id) => m.votes.has(id)))) { this.resolve(m); this.setPhase('result', 'RESULT'); }
+        if (this.timer <= 0 || (this.voters(m).length && moveOn(this, this.missing(), dt))) { this.resolve(m); this.setPhase('result', 'RESULT'); }
         break;
       }
       case 'result':
@@ -400,13 +417,11 @@ class Nukta {
         if (this.timer <= 0) this.nextRound();
         break;
       case 'fwrite':
-        if (this.timer <= 0 || writers().every((id) => c.answers.has(id))) this.endFinalWriting();
+        if (this.timer <= 0 || moveOn(this, this.missing(), dt)) this.endFinalWriting();
         break;
-      case 'fvote': {
-        const vs = this.finalVoters();
-        if (this.timer <= 0 || vs.every((id) => (c.votes.get(id) || new Set()).size >= this.finalQuota(id))) this.endFinalVoting();
+      case 'fvote':
+        if (this.timer <= 0 || moveOn(this, this.missing(), dt)) this.endFinalVoting();
         break;
-      }
       case 'fresult':
         if (this.timer <= 0) this.nextRound();
         break;

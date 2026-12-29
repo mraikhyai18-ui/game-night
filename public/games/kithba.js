@@ -1,6 +1,6 @@
 'use strict';
 // Kithba (كذبة) — Fibbage-style bluffing with Bahrain facts. Phone UI + big-screen (TV) layout.
-GN.register('kithba', (root, api) => {
+GN.register('kithba', (root, api, kept) => {
   const AV = ['#ce1126', '#2f80ed', '#16a085', '#f39c12', '#8e44ad', '#d35400', '#2c3e50', '#c0392b'];
   root.innerHTML = `
     <style>
@@ -137,7 +137,7 @@ GN.register('kithba', (root, api) => {
       ${total ? `<span class="kb-time">${v.left}</span>` : ''}</div>
       ${total ? `<div class="kb-bar"><i style="width:${pct}%"></i></div>` : ''}`;
   }
-  const players = () => `<div class="kb-players">${v.players.map((p) => `<span class="kb-pl ${p.done ? 'done' : ''}">${avatar(p.id, p.name)}${esc(p.name)}${p.id === api.me ? ' (you)' : ''}${p.done ? ' ✓' : ''}</span>`).join('')}</div>`;
+  const players = () => `<div class="kb-players">${v.players.map((p) => `<span class="kb-pl ${p.done ? 'done' : ''}" ${api.nap(p.id)}>${avatar(p.id, p.name)}${esc(p.name)}${p.id === api.me ? ' (you)' : ''}${p.done ? ' ✓' : ''}</span>`).join('')}</div>`;
   const hostSkip = () => (api.isHost && (v.phase === 'lie' || v.phase === 'pick') ? `<div class="kb-row"><button class="kb-btn ghost" data-act="skip">⏭ Skip the wait</button></div>` : '');
 
   function render(force) {
@@ -285,6 +285,7 @@ GN.register('kithba', (root, api) => {
   return {
     update(nv, prev) {
       v = nv;
+      if (kept) { if (v.phase === 'lie' && v.n === kept.n) draft = kept.draft; kept = null; }
       if (prev && prev.phase !== v.phase) {
         if (v.phase === 'intro') api.sound('go');
         if (v.phase === 'pick') { api.sound('go'); api.vibrate(30); }
@@ -303,7 +304,8 @@ GN.register('kithba', (root, api) => {
       if (v.phase !== 'reveal') lastStep = -1;
       render(prev && prev.phase !== v.phase);
     },
-    room() { render(true); },
+    room() { const a = document.activeElement; render(!(a && a.id === 'kbLie')); }, // never pull the text box from under someone's thumbs
+    keep: () => (v && v.phase === 'lie' && draft ? { n: v.n, draft } : null), // a half-written lie survives a reconnect
     // the big screen draws its own lobby instead of the shared waiting panel
     ownLobby: () => isScreen() && v && v.phase === 'lobby',
     // phones: category chips under the player list in the shared lobby panel

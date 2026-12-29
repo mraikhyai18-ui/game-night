@@ -7,6 +7,7 @@ window.GN = (() => {
   let games = [];
   let ws = null;
   let me = null;           // my client id
+  let mine = null;         // the seat to get back to if the connection drops: { key, code, game, name }; a big screen has { code, watch }
   let room = null;         // latest room info
   let view = null;         // latest game view
   let current = null;      // mounted module instance
@@ -22,7 +23,7 @@ window.GN = (() => {
   const audio = {
     ctx: null,
     unlock() {
-      if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+      if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume(); return; }
       try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
     },
     tone(freq, dur, type = 'sine', vol = 0.15, slide = 0) {
@@ -70,19 +71,36 @@ window.GN = (() => {
     toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
   }
 
+  // ---------- what this phone remembers (private browsing may refuse: then it just forgets) ----------
+  const load = (where, key) => { try { return JSON.parse(window[where].getItem(key)); } catch { return null; } };
+  const save = (where, key, v) => { try { if (v == null) window[where].removeItem(key); else window[where].setItem(key, JSON.stringify(v)); } catch {} };
+  const TAB = 'sessionStorage', PHONE = 'localStorage'; // a tab's own seat survives a reload; the phone's last seat also survives closing the tab
+  const phoneSeat = () => { const s = load(PHONE, 'gn-seat'); return s && s.key ? s : null; };
+  function forgetSeat() {
+    const p = phoneSeat();
+    if (p && mine && p.key === mine.key) save(PHONE, 'gn-seat', null); // (it could be another tab's by now)
+    save(TAB, 'gn-seat', null);
+    mine = null;
+  }
+
   // ---------- networking ----------
-  function connect(onOpen) {
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    ws = new WebSocket(`${proto}://${location.host}/ws`);
-    ws.onopen = onOpen;
-    ws.onmessage = (e) => handle(JSON.parse(e.data));
-    ws.onclose = () => {
-      ws = null;
-      if (!$('room').classList.contains('hidden')) goHome('Lost connection to the host. Is the server still running?');
-    };
-    ws.onerror = () => { $('err').textContent = 'Could not reach the host.'; };
+  let openTimer = 0, joining = null, joinTimer = 0;
+  let heard = 0;           // when the server last said anything (Date.now(), like everything here: other clocks stop while a phone sleeps)
+  function connect(hello) {
+    hangUp();
+    const s = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    openTimer = setTimeout(noAnswer, mine ? Math.min(10, 4 + tries * 2) * 1000 : 20000);
+    s.onopen = () => { clearTimeout(openTimer); heard = Date.now(); hello(); };
+    s.onmessage = (e) => { heard = Date.now(); handle(JSON.parse(e.data)); };
+    s.onclose = lost;
+  }
+  function hangUp() { // done with this connection, whatever state it's in
+    clearTimeout(openTimer);
+    const s = ws; ws = null;
+    if (s) { s.onopen = s.onmessage = s.onclose = null; try { s.close(); } catch {} }
   }
   function rawSend(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+  const ping = () => rawSend({ t: 'ping', ts: performance.now(), on: !document.hidden });
 
   function join(msg) {
     const name = msg.name || $('name').value.trim() || 'Player';
@@ -90,38 +108,183 @@ window.GN = (() => {
     $('err').textContent = '';
     audio.unlock();
     msg = { t: 'join', name, ...msg };
-    if (ws && ws.readyState === 1) rawSend(msg); else connect(() => rawSend(msg));
+    if (!msg.watch && phoneSeat()) msg.key = phoneSeat().key; // still have a seat there? then it's that one
+    joining = { msg, since: Date.now() };
+    if (ws && ws.readyState === 1 && Date.now() - heard < 5000) rawSend(msg); else connect(() => rawSend(msg));
+    clearTimeout(joinTimer);
+    joinTimer = setTimeout(() => { if (joining && ws && ws.readyState === 1) connect(() => rawSend(msg)); }, 5000); // open, but no reply: that connection was no good
   }
+  const answered = () => { joining = null; clearTimeout(joinTimer); };
+  function joinFailed() { // keep trying for a while: a free server that has gone to sleep needs about a minute to wake up
+    const { msg, since } = joining, giveUp = Date.now() - since > 75000;
+    const text = giveUp ? 'Could not reach the game. Check your connection and try again.' : 'Can\'t reach the game yet. Still trying…';
+    if ($('err').textContent !== text) { $('err').textContent = text; toast(text); }
+    clearTimeout(joinTimer);
+    if (giveUp) answered(); else joinTimer = setTimeout(() => { if (joining) connect(() => rawSend(msg)); }, 2000);
+  }
+
+  // ---------- staying in the game ----------
+  // iPhones cut the connection whenever the screen locks or another app comes to the front. The server keeps the seat for
+  // five minutes, and this page takes it back by itself with the key it was given. Only Leave gives a seat up.
+  let down = 0;            // when the connection went, 0 while all is well
+  let tries = 0, retryTimer = 0;
+
+  function lost() { // the connection has gone, or couldn't be made
+    hangUp();
+    if (!mine) { if (joining) joinFailed(); return; }
+    if (!down) { down = Date.now(); tries = 0; }
+    drawHold();
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(getBack, document.hidden ? 20000 : [0, 400, 1000, 2000][tries] ?? 3000); // hidden: no hurry, the seat is kept
+    tries++;
+  }
+  function getBack() {
+    if (!mine) return;
+    if (!down) { down = Date.now(); tries = 0; }
+    drawHold();
+    connect(() => {
+      if (mine.watch) { screenFallback = !!screenGame; rawSend({ t: 'join', name: '📺 Screen', mode: 'code', code: mine.code, watch: true }); }
+      else rawSend({ t: 'rejoin', key: mine.key, code: mine.code, take: true });
+    });
+  }
+  // On some iPhones a page that has been in the background can't open a new connection, though everything else works (a
+  // Safari bug). Reloading the page cures it, and the reloaded page comes straight back to this seat.
+  async function noAnswer() {
+    if (!mine || document.hidden) { lost(); return; }
+    hangUp();
+    const up = await Promise.race([fetch('/api/info', { cache: 'no-store' }).then((r) => r.ok, () => false), new Promise((r) => setTimeout(r, 2500))]);
+    if (ws || !mine) return; // something else happened meanwhile
+    const last = load(TAB, 'gn-reload') || 0;
+    if (up && Date.now() - last > 30000 && (mine.watch || load(TAB, 'gn-seat'))) {
+      save(TAB, 'gn-reload', Date.now());
+      if (load(TAB, 'gn-reload') > last) { keepDraft(); location.reload(); return; }
+    }
+    lost();
+  }
+  function wake() { // back on the screen, or the network changed: is the connection still good?
+    if (!mine || document.hidden) return;
+    if (!ws || ws.readyState > 1) { tries = 0; clearTimeout(retryTimer); getBack(); return; }
+    if (ws.readyState === 0) return; // busy connecting: that has its own time limit
+    const s = ws, asked = Date.now();
+    ping();
+    setTimeout(() => { if (ws === s && heard < asked && mine) lost(); }, 2500);
+  }
+  let beat = Date.now();
+  setInterval(() => {
+    const now = Date.now(), slept = now - beat > 6000;
+    beat = now;
+    ping();
+    if (awake) keepAwake(); // (it has a time limit)
+    if (!mine || document.hidden) return;
+    if (slept) wake(); // the phone was asleep, whatever the browser says
+    else if (ws && ws.readyState === 1 && now - heard > 6500) lost(); // three pings went unanswered
+  }, 2000);
+  document.addEventListener('visibilitychange', () => {
+    rawSend({ t: 'here', on: !document.hidden }); // Android phones stay connected in the background, so say so
+    if (document.hidden) keepDraft(); else { touched = Date.now(); wake(); keepAwake(); }
+  });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
+  window.addEventListener('pagehide', () => keepDraft());
+  window.addEventListener('online', wake);
+
+  // half-typed answers survive a reconnect or a reload
+  let draft = load(TAB, 'gn-draft');
+  function keepDraft() {
+    if (!current) return;
+    const d = current.keep && current.keep();
+    draft = d ? { game: currentType, d } : null;
+    save(TAB, 'gn-draft', draft);
+  }
+
+  // Keep the screen on while playing. Needs https (or this computer itself), and browsers drop it when the page is hidden.
+  // A phone nobody has touched for ten minutes may go to sleep after all: its battery matters more, and its seat is kept.
+  let awake = null, asking = false, touched = Date.now();
+  async function keepAwake() {
+    if (!mine || document.hidden || !(mine.watch || Date.now() - touched < 600000)) {
+      if (awake) { awake.release().catch(() => {}); awake = null; }
+      return;
+    }
+    if (awake || asking || !navigator.wakeLock) return;
+    asking = true;
+    try {
+      const lock = awake = await navigator.wakeLock.request('screen');
+      lock.addEventListener('release', () => { if (awake === lock) awake = null; });
+      if (!mine) keepAwake(); // left while it was being asked for
+    } catch { /* e.g. battery saver */ }
+    asking = false;
+  }
+  document.addEventListener('pointerup', () => { touched = Date.now(); if (!awake) keepAwake(); }, true); // (Safari wants a finished tap first)
 
   function handle(m) {
     switch (m.t) {
       case 'joined':
+        answered();
         screenFallback = false;
         me = m.you;
-        enterRoom(m.game, m.code);
+        mine = m.key ? { key: m.key, code: m.code, game: m.game } : { code: m.code, game: m.game, watch: true };
+        if (m.key) { save(TAB, 'gn-seat', mine); save(PHONE, 'gn-seat', mine); }
+        if (document.hidden) rawSend({ t: 'here', on: false });
+        enterRoom(m.game, m.code, m.back || down);
+        keepAwake();
         break;
-      case 'room':
-        room = m;
+      case 'room': {
+        // who's away is drawn by the shell; games only redraw when something else about the table changed
+        const key = JSON.stringify({ ...m, still: 0, countIn: 0, members: m.members.map(({ away, left, ...x }) => x) });
+        room = m; roomAt = Date.now();
         if (m.game !== currentType) enterRoom(m.game, m.code);
         renderPanel();
-        current && current.room && current.room(room);
+        if (key !== roomKey) { roomKey = key; current && current.room && current.room(room); }
+        drawAway();
         break;
+      }
       case 'v': {
         const prev = view;
         view = m;
         if (current) current.update(view, prev);
         renderPanel(); // after the game has seen the view (it may draw its own lobby)
+        if (down) { down = 0; drawAway(); } // properly back: the game is on the screen again
         break;
       }
       case 'toast': toast(m.msg); break;
-      case 'left': toast(`${m.name} left`); break;
+      case 'left': toast(m.why === 'late' ? `${m.name} was away too long and lost their seat` : m.why === 'host' ? `${m.name} was taken out` : `${m.name} left`); break;
+      case 'gone': { // the seat isn't there any more
+        const s = mine, code = s ? s.code : (phoneSeat() || {}).code;
+        answered();
+        if (!s) { save(PHONE, 'gn-seat', null); break; } // only looked, on opening a link: carry on as a newcomer
+        forgetSeat();
+        goHome(m.open ? { text: `You were away for a while, so your seat in room ${code} was given up.`, label: 'Join again', go: () => join({ mode: 'code', code }) }
+          : { text: 'That game has finished: everybody left, or the game\'s computer was restarted.' });
+        break;
+      }
+      case 'out': { // the host stopped waiting
+        const code = mine && mine.code;
+        forgetSeat();
+        goHome({ text: 'You were taken out of the game while you were away.', label: 'Join again', go: () => join({ mode: 'code', code }) });
+        break;
+      }
+      case 'busy': answered(); break; // the seat is in use in another tab, which the card on the home page offers to take over
+      case 'moved': // another tab or phone has taken over this seat; don't fight over it
+        hangUp(); save(TAB, 'gn-seat', null); mine = null;
+        goHome();
+        break;
+      case 'twin': { // someone with this name is away: is it them, on another phone or browser?
+        const msg = joining ? joining.msg : {}; answered();
+        ask(`<h2>Is that you, ${esc(m.name)}?</h2><p>${esc(m.name)} is in this game and away right now.</p>
+          <button class="btn primary block" data-a="claim">Yes, that's my seat</button><button class="btn block" data-a="fresh">No, I'm someone else</button>`,
+        (a) => { closeAsk(); if (a) join({ ...msg, [a]: true }); });
+        break;
+      }
+      case 'lobby': // the table has closed (only a big screen can still be there to hear it)
+        if (mine && mine.watch) { mine = null; goHome({ text: 'Everybody has left, so that table is closed.' }); }
+        break;
       case 'error':
+        answered();
         if (screenFallback) { screenFallback = false; openScreen(screenGame); break; }
+        if (mine) { mine = null; goHome({ text: m.msg }); break; } // a big screen whose room is gone
         $('err').textContent = m.msg; toast(m.msg); break;
       case 'pong': rtt = performance.now() - m.ts; $('net').textContent = `${Math.round(rtt)} ms`; break;
     }
   }
-  setInterval(() => rawSend({ t: 'ping', ts: performance.now() }), 2000);
 
   // ---------- module API ----------
   const api = {
@@ -150,7 +313,19 @@ window.GN = (() => {
           : `<div class="gset"><h4>${esc(d.label)}</h4><span class="ro">${esc(opt.long || opt.label)}</span></div>`;
       }).join('');
     },
-    leave: () => { rawSend({ t: 'leave' }); goHome(); },
+    leave: () => {
+      // if the connection is down, or may be, make sure the seat is given up all the same
+      if (mine && mine.key && (!ws || ws.readyState !== 1 || Date.now() - heard > 3000)) askSeat({ key: mine.key, quit: true }, true);
+      rawSend({ t: 'leave' });
+      forgetSeat();
+      goHome();
+    },
+    // for a name on the screen: marks it with 💤 while that person is away (the shell keeps the marks up to date)
+    nap(id) { const m = room && room.members.find((x) => x.id === id); return m ? `data-nap="${m.id}"${m.away ? ' data-away' : ''}` : ''; },
+    napSeat(s) { const m = room && room.members.find((x) => x.seat === s); return m ? api.nap(m.id) : ''; },
+    awaySeat(s) { const m = room && room.members.find((x) => x.seat === s); return !!(m && m.away); },
+    // in a lobby, the host can take out someone who's away
+    outBtn(m) { return m.away && room.host === me ? `<button class="x" data-out="${m.id}" data-now aria-label="Take ${esc(m.name)} out">✕</button>` : ''; },
   };
 
   function register(id, factory) { factories[id] = factory; }
@@ -163,7 +338,8 @@ window.GN = (() => {
   });
 
   // ---------- screens ----------
-  function enterRoom(type, code) {
+  function enterRoom(type, code, again) { // again: back after a break, so draw everything afresh
+    if (again) keepDraft();
     $('home').classList.add('hidden');
     $('room').classList.remove('hidden');
     closeSheet();
@@ -173,27 +349,125 @@ window.GN = (() => {
     // a big screen keeps tv=1 (and which game it hosts) so a refresh rejoins as the screen, not as a player
     const tvq = document.body.classList.contains('tv') ? `&tv=1${screenGame ? `&screen=${screenGame}` : ''}` : '';
     try { history.replaceState(null, '', `?room=${code}${tvq}`); } catch {}
-    if (currentType !== type) {
+    if (currentType !== type || again) {
       if (current && current.destroy) current.destroy();
       $('mount').innerHTML = '';
-      view = null;
+      view = null; roomKey = '';
       currentType = type;
-      current = factories[type] ? factories[type]($('mount'), api) : null;
+      current = factories[type] ? factories[type]($('mount'), api, draft && draft.game === type ? draft.d : null) : null;
+      draft = null; save(TAB, 'gn-draft', null);
     }
   }
 
-  function goHome(err) {
+  function goHome(note) {
     if (current && current.destroy) current.destroy();
-    current = null; currentType = null; room = null; view = null;
+    current = null; currentType = null; room = null; view = null; roomKey = '';
+    down = 0; clearTimeout(retryTimer);
+    closeAsk(); drawAway(); keepAwake();
     document.body.classList.remove('tv'); screenGame = null;
     $('mount').innerHTML = '';
     $('room').classList.add('hidden');
     $('home').classList.remove('hidden');
     $('panel').classList.add('hidden');
-    $('err').textContent = err || '';
+    $('err').textContent = '';
     try { history.replaceState(null, '', location.pathname); } catch {}
+    drawCard(note || null);
+    try { scrollTo(0, 0); } catch {}
     refreshTables();
   }
+
+  // ---------- who's away ----------
+  let roomKey = '', roomAt = 0;
+  const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const left = (m) => Math.max(0, m.left - Math.floor((Date.now() - roomAt) / 1000)); // seconds their seat is still kept
+  const listOf = (a) => (a.length > 3 ? `${a.slice(0, 2).join(', ')} and ${a.length - 2} others` : a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0]);
+  const naps = () => (room ? room.members.filter((m) => m.away && m.seat >= 0 && m.id !== me) : []);
+  const whyOf = (m) => (m.left === undefined ? 'looking at another app' : `seat kept for ${clock(left(m))}`);
+  function drawAway() {
+    const list = naps(), chip = $('away');
+    const key = JSON.stringify([list.map((m) => [m.id, m.name]), !!down]);
+    if (key !== chipKey) { // (rebuilding it under a finger would lose the tap)
+      chipKey = key;
+      chip.classList.toggle('hidden', !list.length || !!down);
+      chip.innerHTML = list.length === 1 ? `💤 <span>${esc(list[0].name)}</span><i>&nbsp;is away</i>` : `💤 <span>${list.length} away</span>`;
+    }
+    for (const el of document.querySelectorAll('[data-nap]')) el.toggleAttribute('data-away', !!room && room.members.some((m) => m.away && m.id === Number(el.dataset.nap)));
+    drawHold();
+    if (asked === 'away') openAway(); // keep an open list up to date
+    else if (list.length && !awayTick) awayTick = setInterval(() => { if (!naps().length) { clearInterval(awayTick); awayTick = 0; } drawHold(); if (asked === 'away') openAway(); }, 1000);
+  }
+  let awayTick = 0, chipKey = '';
+  $('away').onclick = () => openAway();
+  function openAway() {
+    const list = naps(), host = room && room.host === me;
+    if (!list.length) { closeAsk(); return; }
+    const key = JSON.stringify([list.map((m) => m.id), host]);
+    if (asked !== 'away' || $('ask').dataset.key !== key) {
+      ask(`<h2>💤 Away</h2><ul>${list.map((m) => `<li><span><b>${esc(m.name)}</b><small data-why="${m.id}"></small></span>${host ? `<button class="btn" data-out="${m.id}">Take out</button>` : ''}</li>`).join('')}</ul>
+        <p>They get their seat${view && view.phase !== 'lobby' && view.phase !== 'waiting' ? ' and score' : ''} back as soon as they open the game again.${['risk', 'khamsa'].includes(currentType) ? ' If it\'s their turn, the computer plays it after 30 seconds.' : ''}</p>
+        <button class="btn block" data-a="">OK</button>`, closeAsk, 'away');
+      $('ask').dataset.key = key;
+    }
+    for (const m of list) { const el = $('ask').querySelector(`[data-why="${m.id}"]`); if (el) el.textContent = whyOf(m); }
+  }
+  // Taking someone out of a running game needs a second tap. (Caught early, so a name's own tap action doesn't fire too.)
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-out]');
+    if (!b) return;
+    e.stopPropagation();
+    if (b.dataset.sure === undefined && b.dataset.now === undefined) {
+      const was = b.textContent;
+      b.dataset.sure = ''; b.textContent = b.dataset.warn || 'Sure?'; b.classList.add('primary');
+      setTimeout(() => { delete b.dataset.sure; b.textContent = was; b.classList.remove('primary'); }, 3500);
+      return;
+    }
+    for (const id of b.dataset.out.split(',')) rawSend({ t: 'drop', id: Number(id) });
+  }, true);
+
+  // The card over a game that's standing still: my own connection, someone who's away, or the count-in after that
+  let holdKey = '', countEnd = 0, countTimer = 0;
+  function drawHold() {
+    const el = $('hold'), list = naps(), host = room && room.host === me, tv = document.body.classList.contains('tv');
+    let key = '', html = '';
+    if (down) {
+      key = 'down';
+      html = `<div class="box"><b>Reconnecting…</b><p>${mine && mine.watch ? 'Hang on.' : 'Your seat is kept.'}</p></div>`;
+    } else if (room && room.still && list.length) {
+      const names = listOf(list.map((m) => esc(m.name)));
+      key = JSON.stringify(['still', list.map((m) => m.id), host, tv]);
+      html = `<div class="box"><div><b>💤 Waiting for ${names}</b><p data-why></p></div>${host && !tv ? `<button class="btn" data-out="${list.map((m) => m.id)}" data-warn="Sure? ${room.meta.max === 2 ? 'This ends the game' : `${list.length > 1 ? 'They lose their seats' : `${esc(list[0].name)} loses the seat`}`}">Stop waiting</button>` : ''}</div>`;
+    } else if (room && room.countIn) {
+      key = 'count';
+      html = '<strong></strong>';
+    }
+    if (key !== holdKey) {
+      holdKey = key;
+      el.className = key ? (key === 'down' ? 'down' : key === 'count' ? 'count' : `still${room.meta.realtime ? '' : ' soon'}`) : 'hidden'; // soon: let the last move be seen first
+      el.innerHTML = html;
+      clearInterval(countTimer);
+      if (key === 'count') {
+        countEnd = roomAt + room.countIn * 1000;
+        const show = () => { const n = Math.max(1, Math.ceil((countEnd - Date.now()) / 1000)); if (el.firstChild && el.firstChild.textContent !== String(n)) { el.firstChild.textContent = n; sound('tap'); } };
+        show(); countTimer = setInterval(show, 100);
+      }
+    }
+    const why = el.querySelector('[data-why]');
+    if (why) why.textContent = tv ? 'Open the game on your phone to carry on.' : list.length === 1 ? (list[0].left === undefined ? 'They\'re looking at another app.' : `Their seat is kept for ${clock(left(list[0]))}.`) : 'Their seats are kept for up to five minutes.';
+    if (down && Date.now() - down > 10000) el.querySelector('p').textContent = 'Still trying. Check your Wi-Fi or mobile data.';
+  }
+
+  // ---------- a small question or list over whatever is on the screen ----------
+  let asked = '', onAsk = null;
+  function ask(html, then, kind = 'ask') {
+    asked = kind; onAsk = then;
+    $('ask').firstElementChild.innerHTML = html;
+    $('ask').classList.remove('hidden');
+  }
+  function closeAsk() { asked = ''; onAsk = null; $('ask').classList.add('hidden'); }
+  $('ask').onclick = (e) => {
+    const b = e.target.closest('[data-a]');
+    if (b || e.target === $('ask')) { const f = onAsk; if (f) f(b ? b.dataset.a : ''); }
+  };
 
   // Waiting / lobby panel shared by every game
   let panelKey = '';
@@ -211,7 +485,7 @@ window.GN = (() => {
     const extra = current && current.panelExtra ? current.panelExtra() : '';
     // ...or draw the player list itself (Khamsa shows it as teams)
     const roster = current && current.panelPlayers ? current.panelPlayers() : '';
-    const key = JSON.stringify([room.members, room.host, phase, me, extra, roster, room.settings]);
+    const key = JSON.stringify([room.members.map(({ left, ...m }) => m), room.host, phase, me, extra, roster, room.settings]);
     if (key === panelKey) return;
     panelKey = key;
     const link = `${location.host}/?room=${room.code}`;
@@ -228,7 +502,7 @@ window.GN = (() => {
     } else {
       action = `<div class="hint">Starts automatically when ${meta.max} players are in.</div>`;
     }
-    const li = (m) => `<li>${m.id === room.host && meta.hostStart ? '👑' : m.bot ? '' : '•'} ${esc(m.name)}${m.id === me ? ' <b>(you)</b>' : ''}<span class="tag">${m.bot ? 'computer' : m.tv ? 'big screen' : m.seat >= 0 ? 'playing' : 'watching'}</span>${m.bot && room.host === me ? `<button class="x" data-rm="${m.id}" aria-label="Remove">✕</button>` : ''}</li>`;
+    const li = (m) => `<li>${m.id === room.host && meta.hostStart ? '👑' : m.bot ? '' : '•'} ${esc(m.name)}${m.id === me ? ' <b>(you)</b>' : ''}<span class="tag">${m.bot ? 'computer' : m.tv ? 'big screen' : m.away ? '💤 away' : m.seat >= 0 ? 'playing' : 'watching'}</span>${m.bot && room.host === me ? `<button class="x" data-rm="${m.id}" aria-label="Remove">✕</button>` : api.outBtn(m)}</li>`;
     $('panelBox').innerHTML = `
       <div class="big">${meta.icon}</div>
       <h2>${meta.hostStart ? 'Lobby' : 'Waiting for an opponent'}</h2>
@@ -251,6 +525,50 @@ window.GN = (() => {
   }
 
   // ---------- home ----------
+  // The card at the top: why you're back here, or a seat that's still being kept for this phone
+  let note = null, kept = null, keptAt = 0, cardKey = '';
+  const askSeat = (body, keepalive = false) => fetch('/api/seat', { method: 'POST', body: JSON.stringify(body), keepalive }).then((r) => r.json()).catch(() => null);
+  function takeSeat(s) { // back to a seat this phone had
+    audio.unlock();
+    mine = { key: s.key, code: s.code, game: s.game };
+    down = Date.now(); tries = 0;
+    $('home').classList.add('hidden');
+    $('room').classList.remove('hidden');
+    const g = games.find((x) => x.id === s.game);
+    $('roomTitle').textContent = g ? `${g.icon} ${g.name}` : '';
+    $('roomCode').textContent = s.code;
+    drawAway();
+  }
+  async function checkSeat() {
+    const s = phoneSeat();
+    if (!s) { kept = null; drawCard(); return; }
+    const r = await askSeat({ key: s.key });
+    if (!r || $('home').classList.contains('hidden')) return;
+    if (r.ok) { kept = { ...r, key: s.key }; keptAt = Date.now(); } else { kept = null; const p = phoneSeat(); if (p && p.key === s.key) save(PHONE, 'gn-seat', null); }
+    drawCard();
+  }
+  function drawCard(n) {
+    if (n !== undefined) note = n;
+    const g = kept && (games.find((x) => x.id === kept.game) || { icon: '', name: kept.game });
+    const key = JSON.stringify(note ? [note.text, note.label] : kept ? [kept.key, kept.live] : '');
+    if (key !== cardKey) {
+      cardKey = key;
+      $('card').classList.toggle('hidden', !note && !kept);
+      $('card').innerHTML = note ? `<p>${esc(note.text)}</p><div class="row">${note.label ? `<button class="btn primary" data-c="go">${esc(note.label)}</button>` : ''}<button class="btn" data-c="ok">OK</button></div>`
+        : kept ? `<h3>${g.icon} ${esc(g.name)}</h3><p>${kept.live ? `You're still in this game as <b>${esc(kept.name)}</b>, maybe in another tab.` : `Your seat is kept for <b data-left></b>, ${esc(kept.name)}.`}</p>
+          <div class="row"><button class="btn primary" data-c="back">${kept.live ? 'Play here' : 'Rejoin'}</button>${kept.live ? '' : '<button class="btn" data-c="quit">Give it up</button>'}</div>` : '';
+    }
+    const el = $('card').querySelector('[data-left]');
+    if (el) { const s = Math.max(0, kept.left - Math.floor((Date.now() - keptAt) / 1000)); el.textContent = clock(s); if (!s) checkSeat(); }
+  }
+  setInterval(() => { if (kept && !$('home').classList.contains('hidden')) drawCard(); }, 1000);
+  $('card').onclick = (e) => {
+    const b = e.target.closest('[data-c]'), act = b && b.dataset.c;
+    if (act === 'go') { const go = note.go; drawCard(null); go(); }
+    else if (act === 'ok') drawCard(null);
+    else if (act === 'back') { const s = kept; kept = null; drawCard(); takeSeat(s); getBack(); }
+    else if (act === 'quit') { askSeat({ key: kept.key, quit: true }); save(PHONE, 'gn-seat', null); kept = null; drawCard(); }
+  };
   function openSheet(g) {
     pickedGame = g;
     $('shIc').textContent = g.icon;
@@ -277,7 +595,6 @@ window.GN = (() => {
     screenGame = game;
     document.body.classList.add('tv');
     join({ mode: 'screen', game, watch: true, name: '📺 Screen' });
-    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch {} // keep the TV awake (needs https or localhost)
   }
   $('tvStart').onclick = () => openScreen('kithba');
   $('tvStartNk').onclick = () => openScreen('nukta');
@@ -335,6 +652,7 @@ window.GN = (() => {
       }
       $('openWrap').classList.toggle('hidden', list.length === 0);
     } catch {}
+    checkSeat();
   }
   setInterval(refreshTables, 3000);
 
@@ -353,8 +671,17 @@ window.GN = (() => {
     $('tvSec').classList.add('hidden');
     setTimeout(() => { if (!$('name').value) try { $('name').focus(); } catch {} }, 100);
   }
-  loadGames().then(() => {
+  // This tab was in a game when it was reloaded, or when the phone threw the page away to save memory: straight back in
+  const tabSeat = load(TAB, 'gn-seat'), isTvPage = params0.get('tv') === '1' || params0.has('screen');
+  const resume = !isTvPage && tabSeat && tabSeat.key && (!preset || preset.toUpperCase() === tabSeat.code) ? tabSeat : null;
+  if (resume) takeSeat(resume);
+  const ready = new Promise((r) => { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', r); else r(); }); // the games' own scripts come after this one
+  Promise.all([loadGames(), ready]).then(() => {
     refreshTables();
+    if (resume) { if (mine) getBack(); return; }
+    // the shared link opened again on a phone that still has a seat there: also straight back in, unless it's open in another tab
+    const s = phoneSeat();
+    if (preset && !isTvPage && s && s.code === preset.toUpperCase()) { connect(() => rawSend({ t: 'rejoin', key: s.key, code: s.code })); return; }
     // big-screen mode: ?room=CODE&tv=1 joins as a watch-only display
     const params = new URLSearchParams(location.search);
     const sg = params.get('screen');
@@ -365,7 +692,7 @@ window.GN = (() => {
     } else if (sg) openScreen(sg); // e.g. a bookmark: /?screen=kithba
 
   });
-  document.addEventListener('pointerdown', () => audio.unlock(), { once: true });
+  for (const ev of ['pointerdown', 'pointerup']) document.addEventListener(ev, () => audio.unlock(), true); // every time: iPhones switch the sound off when the page has been in the background
 
   return { register, api, get view() { return view; }, get room() { return room; } };
 })();

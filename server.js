@@ -7,6 +7,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
 const { handleUpgrade } = require('./ws');
 const { Store: KithbaStore } = require('./games/kithba-store');
 const { Store: NuktaStore } = require('./games/nukta-store');
@@ -40,22 +41,37 @@ const MIME = {
 const BOT_NAMES = ['Napoleon', 'Cleopatra', 'Genghis', 'Alexander', 'Hannibal', 'Joan', 'Saladin', 'Boudica'];
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
+// iPhones drop their connection whenever the screen locks or another app comes to the front. That isn't leaving: the seat
+// is kept for a while, and the phone takes it back with a private key that only it was given.
+const HOLD = 5 * 60;   // seconds a seat is kept
+const HOST_GRACE = 10; // a host who's away this long hands the crown on, and gets it back when they return
+const STALE = 5;       // phones say something every 2 s, so one that's been quiet this long has probably lost its connection
+const COUNT_IN = 3;    // seconds before a real-time game carries on after a pause
+const GONE = { send() {}, ping() {}, close() {}, terminate() {}, alive: true }; // the connection of a phone that's away
+const IDLE_PHASES = ['lobby', 'waiting', 'over'];
+
 function cleanName(n) {
   const s = String(n || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16);
   return s || 'Player';
 }
 
-function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalBypass = true } = {}) {
+function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalBypass = true, hold = HOLD, hostGrace = HOST_GRACE, countIn = COUNT_IN } = {}) {
   const DATA_DIR = dataDir || process.env.GN_DATA || path.join(__dirname, 'data');
   const kithbaStore = new KithbaStore(DATA_DIR);
   const nuktaStore = new NuktaStore(DATA_DIR);
   const history = new PlayHistory(DATA_DIR); // questions/prompts played recently, across rooms and restarts
   const admin = createAdmin({ store: kithbaStore, nuktaStore, history, dataDir: DATA_DIR, pin: adminPin || process.env.ADMIN_PIN, localBypass: adminLocalBypass });
   const rooms = new Map();
-  const clients = new Set();
+  const links = new Set(); // open connections: { conn, client }. A returning phone's new connection takes over its old client
   let nextId = 1;
 
   const send = (client, obj) => client.conn.send(JSON.stringify(obj));
+  const secs = () => performance.now() / 1000;
+  const newKey = () => crypto.randomBytes(16).toString('hex');
+  const isPerson = (m) => !m.bot && !m.watchOnly;
+  const isOff = (m) => !!(m.away || m.hidden); // the game isn't on their screen: no connection, or the phone said so
+  const leftOf = (m) => Math.max(0, Math.ceil(hold - (secs() - m.awayAt))); // seconds until an away member's seat is given up
+  const reachable = (m) => !m.away && (m.hidden || secs() - m.seen < STALE); // still connected, as far as we know
 
   function newCode() {
     for (;;) {
@@ -96,9 +112,13 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
       host: room.host,
       meta: room.mod.meta,
       settings: room.settings,
-      members: room.members.map((m) => ({ id: m.id, name: m.name, seat: m.seat, bot: !!m.bot, tv: !!m.watchOnly })),
+      // away: the game isn't on their screen. left: the connection has gone too, and their seat is kept this many seconds more
+      members: room.members.map((m) => ({ id: m.id, name: m.name, seat: m.seat, bot: !!m.bot, tv: !!m.watchOnly, ...(isOff(m) ? { away: true } : {}), ...(m.away ? { left: leftOf(m) } : {}) })),
+      still: !!room.still, // the game is standing still until someone's back...
+      countIn: room.still ? 0 : Math.ceil(room.countIn || 0), // ...and a real-time one counts in before it carries on
     };
   }
+  function changed(room) { room.broadcast(roomInfo(room)); room.game.dirty = true; }
 
   function sendViews(room) {
     const g = room.game;
@@ -106,7 +126,7 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
       const s = JSON.stringify({ t: 'v', ...g.view(null) });
       for (const m of room.members) m.conn.send(s);
     } else {
-      for (const m of room.members) if (!m.bot) send(m, { t: 'v', ...g.view(m) });
+      for (const m of room.members) if (!m.bot && !m.away) send(m, { t: 'v', ...g.view(m) });
     }
   }
 
@@ -119,62 +139,180 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
     client.seat = seat;
     if (seat >= 0) room.seats[seat] = client;
     if (room.host == null && !watch) room.host = client.id;
-    send(client, { t: 'joined', code: room.code, game: room.type, you: client.id });
+    client.key = watch ? '' : newKey();
+    client.away = false; client.seen = secs();
+    look(client, true);
+    send(client, { t: 'joined', code: room.code, game: room.type, you: client.id, key: client.key });
     room.game.seatsChanged();
-    room.broadcast(roomInfo(room));
-    room.game.dirty = true;
+    pause(room);
+    changed(room);
   }
 
-  function leaveRoom(client) {
+  // ---------- phones that drop out and come back ----------
+  function byKey(key) {
+    if (typeof key !== 'string' || key.length < 16) return null;
+    for (const room of rooms.values()) for (const m of room.members) if (m.key && m.key === key) return m;
+    return null;
+  }
+
+  // the game came onto someone's screen, or went off it (games/away.js says what the games do with awayFor and covered)
+  function look(m, here) {
+    m.hidden = !here;
+    if (here) { m.offAt = 0; m.awayFor = 0; m.covered = false; } else if (!m.offAt) { m.offAt = secs(); m.awayFor = 0.001; }
+    const room = m.room;
+    if (here && room && !m.watchOnly && (room.owner === m.id || room.host == null)) { room.host = m.id; room.owner = null; } // the crown comes back too
+  }
+
+  // the connection ended without pressing Leave
+  function dropped(client) {
+    const room = client.room;
+    if (!room) return;
+    client.conn = GONE;
+    if (client.watchOnly || !(hold > 0)) { leaveRoom(client); return; } // a TV has no seat to keep
+    look(client, false);
+    client.away = true; client.awayAt = secs();
+    pause(room);
+    changed(room);
+  }
+
+  // a new connection takes over a player who was away (or whose old connection is dead, or open in another tab)
+  function comeBack(link, member) {
+    const room = member.room, old = member.conn;
+    if (link.client.room) leaveRoom(link.client);
+    link.client = member;
+    member.conn = link.conn;
+    old.send(JSON.stringify({ t: 'moved' })); old.close();
+    member.away = false; member.seen = secs();
+    look(member, true);
+    send(member, { t: 'joined', code: room.code, game: room.type, you: member.id, key: member.key, back: true });
+    if (fillSeats(room)) room.game.seatsChanged();
+    welcome(member);
+  }
+
+  // a phone says whether the game is on its screen: when that changes, with every ping, and by playing
+  function present(client, here) {
+    if (!client.room || client.watchOnly || here !== !!client.hidden) return; // nothing new
+    look(client, here);
+    welcome(client);
+  }
+
+  // someone's back: if the game was waiting for them, it carries on and says so
+  function welcome(member) {
+    const room = member.room, waiting = room.still;
+    pause(room);
+    if (waiting && !room.still) for (const m of room.members) if (m !== member) send(m, { t: 'toast', msg: `${member.name} is back` });
+    changed(room);
+  }
+
+  // Does the game have to stand still? When nobody who's playing has it on their screen (and there's no TV to watch), or
+  // when it says it's stuck without someone who's away. Returns whether anything changed.
+  function pause(room) {
+    const g = room.game, people = room.seats.filter((m) => m && !m.bot);
+    const idle = IDLE_PHASES.includes(g.phase || (g.match && g.match.state));
+    const nobody = people.length > 0 && people.every(isOff) && !room.members.some((m) => m.watchOnly);
+    const still = !idle && (nobody || !!(g.stuck && g.stuck()));
+    if (still === !!room.still && !(idle && room.countIn > 0)) return false;
+    const resumed = room.still && !still && !idle;
+    room.still = still;
+    room.countIn = resumed && room.mod.meta.realtime ? countIn : 0;
+    if (resumed && g.resumed) g.resumed();
+    return true;
+  }
+
+  // Runs with the game clock: how long people have been away, seats that have been kept long enough, and who's host
+  // meanwhile. Returns whether the game itself may run.
+  function mindTheAway(room, dt) {
+    const t = secs();
+    for (const m of [...room.members]) {
+      if (m.offAt) m.awayFor = Math.max(0.001, t - m.offAt);
+      if (m.away && t - m.awayAt >= hold) leaveRoom(m, 'late');
+    }
+    if (!rooms.has(room.code)) return false;
+    const host = room.members.find((m) => m.id === room.host);
+    if (host && host.awayFor >= hostGrace) {
+      const next = room.members.find((m) => isPerson(m) && !isOff(m));
+      if (next) { if (room.owner == null) room.owner = host.id; room.host = next.id; changed(room); }
+    }
+    if (pause(room)) changed(room);
+    if (room.countIn > 0) { room.countIn -= dt; if (room.countIn <= 0) { room.countIn = 0; changed(room); } }
+    return !room.still && !(room.countIn > 0);
+  }
+
+  // people who are watching take the free seats
+  function fillSeats(room) {
+    let any = false;
+    for (let i = 0; i < room.seats.length; i++) {
+      if (room.seats[i]) continue;
+      const spec = room.members.find((m) => m.seat < 0 && !m.watchOnly && !m.away);
+      if (!spec) break;
+      room.seats[i] = spec;
+      spec.seat = i;
+      send(spec, { t: 'toast', msg: 'A seat opened up — you are playing now' });
+      any = true;
+    }
+    return any;
+  }
+
+  function leaveRoom(client, why) {
     const room = client.room;
     if (!room) return;
     room.members = room.members.filter((m) => m !== client);
     if (client.seat >= 0 && room.seats[client.seat] === client) room.seats[client.seat] = null;
     client.room = null;
     client.seat = -1;
-    if (room.host === client.id) { const h = room.members.find((m) => !m.bot && !m.watchOnly); room.host = h ? h.id : null; }
-    // first spectator takes the free seat
-    for (let i = 0; i < room.seats.length; i++) {
-      if (room.seats[i]) continue;
-      const spec = room.members.find((m) => m.seat < 0 && !m.watchOnly);
-      if (!spec) break;
-      room.seats[i] = spec;
-      spec.seat = i;
-      send(spec, { t: 'toast', msg: 'A seat opened up — you are playing now' });
-    }
-    const humans = room.members.some((m) => !m.bot && !m.watchOnly);
+    client.key = '';
+    if (room.owner === client.id) room.owner = null;
+    if (room.host === client.id) { const h = room.members.find((m) => isPerson(m) && !isOff(m)) || room.members.find(isPerson); room.host = h ? h.id : null; }
+    fillSeats(room);
+    const humans = room.members.some(isPerson); // someone who's away still counts: their seat is being kept
     if (!humans && room.screen && room.members.some((m) => m.watchOnly)) {
       // a big-screen room waits for the next players; drop leftover computer players
       room.members = room.members.filter((m) => !m.bot);
       room.seats = room.seats.map((m) => (m && m.bot ? null : m));
       room.host = null;
       room.game.seatsChanged();
-      room.broadcast(roomInfo(room));
-      room.game.dirty = true;
+      pause(room);
+      changed(room);
       return;
     }
     if (!humans) { // only computers / TVs left
       for (const m of room.members) if (m.watchOnly) { m.room = null; m.seat = -1; send(m, { t: 'lobby' }); }
       rooms.delete(room.code); return;
     }
-    room.broadcast({ t: 'left', name: client.name });
+    room.broadcast({ t: 'left', name: client.name, why });
     room.game.seatsChanged();
-    room.broadcast(roomInfo(room));
-    room.game.dirty = true;
+    pause(room);
+    changed(room);
   }
 
-  function onMessage(client, raw) {
+  function onMessage(link, raw) {
     if (raw.length > 4096) return;
     let m;
     try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m !== 'object') return;
+    const client = link.client;
     switch (m.t) {
+      case 'rejoin': { // a phone that was here before wants its seat back
+        const who = byKey(m.key);
+        if (!who) { send(client, { t: 'gone', open: rooms.has(String(m.code || '')) }); return; } // open: the table's still there, to join afresh
+        if (who === client) return;
+        // a second tab doesn't push out one that's still playing, unless that was asked for
+        if (!m.take && reachable(who)) { send(client, { t: 'busy', code: who.room.code, game: who.room.type }); return; }
+        comeBack(link, who);
+        break;
+      }
       case 'join': {
         client.name = cleanName(m.name);
         let room;
         if (m.mode === 'code') {
           room = rooms.get(String(m.code || '').toUpperCase().trim());
           if (!room) { send(client, { t: 'error', msg: 'No room with that code. Check it and try again.' }); return; }
+          const mine = byKey(m.key);
+          if (mine && mine.room === room && mine !== client && !reachable(mine)) { comeBack(link, mine); return; }
+          // the same name as someone who's away: perhaps it's them on another phone or browser. Ask.
+          const twin = !m.watch && !m.fresh && room.members.find((x) => x.away && x.name.toLowerCase() === client.name.toLowerCase());
+          if (twin && m.claim) { comeBack(link, twin); return; }
+          if (twin) { send(client, { t: 'twin', code: room.code, game: room.type, name: twin.name }); return; }
         } else {
           const type = String(m.game || '');
           if (!GAMES[type]) { send(client, { t: 'error', msg: 'Unknown game.' }); return; }
@@ -186,15 +324,40 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
           } else if (m.mode === 'create') room = createRoom(type, false);
           // quick match prefers a big-screen room that is still in its lobby
           else {
-            const open = [...rooms.values()].filter((r) => r.type === type && r.isPublic && r.seats.includes(null));
+            const open = [...rooms.values()].filter((r) => r.type === type && r.isPublic && r.seats.includes(null) && r.members.some((x) => !x.bot && !isOff(x)));
             room = open.find((r) => r.screen && r.game.phase === 'lobby') || open[0] || createRoom(type, true);
           }
+        }
+        const before = byKey(m.key); // joining something else gives up the seat this phone was still being kept
+        if (before && before.away && before !== client) {
+          if (before.room === room) { comeBack(link, before); return; } // quick match found the same table again
+          leaveRoom(before);
         }
         joinRoom(client, room, !!m.watch);
         break;
       }
+      case 'here': // Android phones stay connected in the background, so they say when they go there
+        present(client, !!m.on);
+        break;
+      case 'drop': { // the host stops waiting for someone who's away
+        const room = client.room;
+        const who = room && room.host === client.id && room.members.find((x) => isPerson(x) && isOff(x) && x.id === Number(m.id));
+        if (who) { leaveRoom(who, 'host'); send(who, { t: 'out' }); }
+        break;
+      }
       case 'g':
         if (client.room) {
+          const room = client.room;
+          present(client, true);
+          if (room.still || room.countIn > 0) return; // paused
+          if (m.a === 'start' && room.host === client.id) {
+            const seated = room.seats.filter(Boolean), away = seated.filter((x) => x.away);
+            if (away.length && seated.length - away.length < room.mod.meta.min) {
+              const names = away.map((x) => x.name), last = names.pop();
+              room.toast(client, names.length ? `${names.join(', ')} and ${last} are away and have to open the game first` : `${last} is away and has to open the game first`);
+              return;
+            }
+          }
           try { client.room.game.message(client, m); } catch (e) { console.error('game error', e); }
           client.room.game.dirty = true;
         }
@@ -217,16 +380,10 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
           if (!bot) return;
           room.members = room.members.filter((x) => x !== bot);
           if (bot.seat >= 0) room.seats[bot.seat] = null;
-          for (let i = 0; i < room.seats.length; i++) {
-            if (room.seats[i]) continue;
-            const spec = room.members.find((x) => x.seat < 0 && !x.watchOnly);
-            if (!spec) break;
-            room.seats[i] = spec; spec.seat = i;
-          }
+          fillSeats(room);
         }
         room.game.seatsChanged();
-        room.broadcast(roomInfo(room));
-        room.game.dirty = true;
+        changed(room);
         break;
       }
       case 'set': { // the host changes a game setting, before a game or between games
@@ -250,6 +407,7 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
         send(client, { t: 'lobby' });
         break;
       case 'ping':
+        if (typeof m.on === 'boolean') present(client, m.on);
         send(client, { t: 'pong', ts: m.ts });
         break;
     }
@@ -261,7 +419,7 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
     if (url.pathname === '/admin' || url.pathname === '/admin/') { req.url = '/admin.html'; return serveStatic(req, res); }
     if (url.pathname === '/admin/nukta' || url.pathname === '/admin/nukta/') { req.url = '/admin-nukta.html'; return serveStatic(req, res); }
     if (url.pathname === '/api/rooms') {
-      const list = [...rooms.values()].filter((r) => r.isPublic).map((r) => ({
+      const list = [...rooms.values()].filter((r) => r.isPublic && r.members.some((m) => !m.bot && !isOff(m))).map((r) => ({
         code: r.code,
         game: r.type,
         players: r.seats.filter(Boolean).map((m) => m.name),
@@ -270,6 +428,20 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
       }));
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(list));
+      return;
+    }
+    if (url.pathname === '/api/seat' && req.method === 'POST') {
+      // the home page asks whether this phone still has a seat somewhere, for the Rejoin button, or gives it up
+      let body = '';
+      req.on('data', (d) => { body += d; if (body.length > 500) req.destroy(); });
+      req.on('end', () => {
+        let m = null; try { m = JSON.parse(body); } catch {}
+        let who = m && byKey(m.key);
+        if (who && m.quit) { leaveRoom(who); send(who, { t: 'out' }); who = null; }
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        // live: it's open somewhere else right now, e.g. in another tab
+        res.end(JSON.stringify(who ? { ok: true, code: who.room.code, game: who.room.type, name: who.name, live: reachable(who), left: who.away ? leftOf(who) : hold } : { ok: false }));
+      });
       return;
     }
     if (url.pathname === '/api/info') {
@@ -300,10 +472,11 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
     if (new URL(req.url, 'http://x').pathname !== '/ws') { socket.destroy(); return; }
     const conn = handleUpgrade(req, socket, head);
     if (!conn) return;
-    const client = { id: nextId++, conn, name: 'Player', room: null, seat: -1 };
-    clients.add(client);
-    conn.on('message', (raw) => onMessage(client, raw));
-    conn.on('close', () => { leaveRoom(client); clients.delete(client); });
+    const link = { conn, client: { id: nextId++, conn, name: 'Player', room: null, seat: -1, seen: secs() } };
+    links.add(link);
+    // (once another connection has taken over the player, this one has no say any more)
+    conn.on('message', (raw) => { if (link.client.conn === conn) { link.client.seen = secs(); onMessage(link, raw); } });
+    conn.on('close', () => { links.delete(link); if (link.client.conn === conn) dropped(link.client); });
   });
 
   let last = process.hrtime.bigint();
@@ -313,8 +486,10 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
     last = now;
     for (const room of rooms.values()) {
       const g = room.game;
-      try { if (g.tick) g.tick(dt); } catch (e) { console.error('tick error', e); }
-      if (room.mod.meta.realtime || g.dirty) {
+      const running = mindTheAway(room, dt);
+      if (!rooms.has(room.code)) continue;
+      try { if (running && g.tick) g.tick(dt); } catch (e) { console.error('tick error', e); }
+      if ((room.mod.meta.realtime && running) || g.dirty) {
         g.dirty = false;
         sendViews(room);
       }
@@ -322,23 +497,23 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
   }, 1000 / tickRate);
 
   const heartbeat = setInterval(() => {
-    for (const c of clients) {
-      if (!c.conn.alive) { c.conn.terminate(); continue; }
-      c.conn.alive = false;
-      c.conn.ping();
+    for (const { conn } of links) {
+      if (!conn.alive) { conn.terminate(); continue; }
+      conn.alive = false;
+      conn.ping();
     }
-  }, 10000);
+  }, 5000); // a phone that vanished is noticed within 10 seconds
 
   function close() {
     clearInterval(loop);
     clearInterval(heartbeat);
-    for (const c of clients) c.conn.terminate();
+    for (const { conn } of [...links]) conn.terminate();
     for (const g of Object.values(GAMES)) if (g.shutdown) g.shutdown();
     history.flush();
     return new Promise((r) => server.close(() => r()));
   }
 
-  return { server, rooms, clients, close, kithbaStore, nuktaStore, history, adminPin: admin.pin, dataDir: DATA_DIR };
+  return { server, rooms, links, close, kithbaStore, nuktaStore, history, adminPin: admin.pin, dataDir: DATA_DIR };
 }
 
 function lanAddresses() {

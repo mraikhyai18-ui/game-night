@@ -1,5 +1,6 @@
 'use strict';
 const { Match } = require('./pong-physics');
+const { isHere } = require('./away');
 
 class PongGame {
   constructor(room) {
@@ -8,6 +9,8 @@ class PongGame {
     this.ev = [];
     this.dirty = true;
   }
+
+  stuck() { return !this.room.seats.every(isHere); } // both players are needed all the time
 
   seatsChanged() {
     const full = !!(this.room.seats[0] && this.room.seats[1]);

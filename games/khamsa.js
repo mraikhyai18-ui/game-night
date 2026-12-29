@@ -13,6 +13,7 @@
 //    Then the most rows wins, then the most fours in a row, then threes.
 // Computer players fill empty seats, and take over anyone who leaves mid-game.
 
+const { takesOver } = require('./away');
 const SIZE = 10, CELLS = SIZE * SIZE, RUN = 5;
 const SUITS = ['♥', '♠', '♦', '♣'];                   // red and black take turns, so the ordered board has clear bands
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'], JACK = 10;
@@ -417,9 +418,12 @@ class Khamsa {
   tick(dt) {
     if (this.phase !== 'play') return;
     if (!this.isAI(this.cur)) {
+      const m = this.member(this.cur);
       this.age += dt;
-      if (!this.idle && this.age >= IDLE) { this.idle = true; this.dirty = true; }
-      return;
+      if (!takesOver(this.room, m, this.age)) { // the computer plays for people who are away, but not for someone who's just thinking
+        if (!this.idle && !m.awayFor && this.age >= IDLE) { this.idle = true; this.dirty = true; }
+        return;
+      }
     }
     this.wait -= dt;
     if (this.wait > 0) return;

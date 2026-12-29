@@ -10,6 +10,7 @@
 // Computer players fill empty seats, and take over anyone who leaves mid-game.
 
 const MAP = require('../public/games/risk-map.js');
+const { takesOver } = require('./away');
 
 const START_ARMIES = { 2: 40, 3: 35, 4: 30, 5: 25, 6: 20 };
 const COLORS = ['#e63946', '#3a86ff', '#2ec4b6', '#ffbe0b', '#9b5de5', '#8d99ae'];
@@ -105,6 +106,7 @@ class Risk {
     }
     this.cur = this.order[idx];
     this.turnNo++;
+    this.turnFor = 0; // seconds it has been this player's turn
     this.conquered = false;
     this.occupy = null;
     this.midTurnTrade = false;
@@ -313,7 +315,11 @@ class Risk {
 
   tick(dt) {
     if (this.phase === 'lobby' || this.phase === 'over' || !this.order) return;
-    if (!this.isAI(this.cur)) return;
+    if (!this.isAI(this.cur)) {
+      this.turnFor += dt;
+      if (!takesOver(this.room, this.member(this.cur), this.turnFor)) return;
+      if (this.saidAway !== this.turnNo) { this.saidAway = this.turnNo; this.say(`${this.nameOf(this.cur)} is away, so the computer plays this turn.`, this.cur); }
+    }
     this.botWait -= dt;
     if (this.botWait > 0) return;
     this.botWait = this.botDelay;

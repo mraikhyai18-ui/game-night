@@ -1,4 +1,5 @@
 'use strict';
+const { isHere } = require('./away');
 const COLS = 7, ROWS = 6;
 
 function findWin(b) {
@@ -34,6 +35,8 @@ class Connect4 {
     this.last = null;
     this.dirty = true;
   }
+
+  stuck() { return !isHere(this.room.seats[this.turn]); } // it's the turn of someone who's away
 
   seatsChanged() {
     const full = !!(this.room.seats[0] && this.room.seats[1]);

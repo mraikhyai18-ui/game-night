@@ -8,6 +8,7 @@
 const QUESTIONS = require('./kithba-questions');
 const { CATEGORIES, IDS: CAT_IDS, catOf } = require('./kithba-categories');
 const { UsedSet } = require('./play-history');
+const { isHere, moveOn } = require('./away');
 
 // The host picks how many rounds (3 questions each) come before the Final Kithba.
 // Round 1 is worth x1, every later round x2, the final x3.
@@ -221,6 +222,17 @@ class Kithba {
     this.dirty = true;
   }
 
+  // ---------- people who are away (phone locked, or in another app) ----------
+  missing() { // who still has to answer
+    const done = this.phase === 'lie' ? this.cur.lies : this.phase === 'pick' ? this.cur.picks : null;
+    return done ? this.seated().filter((m) => this.cur.players.includes(m.id) && !done.has(m.id)) : [];
+  }
+  stuck() { // everyone here has answered, and there are too few of them to play on without the others
+    const m = this.cur ? this.missing() : [];
+    return m.length > 0 && !m.some(isHere) && this.seated().filter(isHere).length < 2;
+  }
+  resumed() { if (this.cur && this.missing().length) this.timer = Math.max(this.timer, 20 / this.speed); } // time to answer for whoever just got back
+
   // ---------- events ----------
   seatsChanged() {
     for (const m of this.room.members) this.names.set(m.id, m.name);
@@ -294,13 +306,13 @@ class Kithba {
         if (this.timer <= 0) { this.phase = 'lie'; this.timer = this.t('LIE'); this.dirty = true; }
         break;
       case 'lie':
-        if (this.timer <= 0 || c.players.every((id) => c.lies.has(id))) {
+        if (this.timer <= 0 || moveOn(this, this.missing(), dt)) {
           this.buildOptions();
           this.phase = 'pick'; this.timer = this.t('PICK'); this.dirty = true;
         }
         break;
       case 'pick':
-        if (this.timer <= 0 || c.players.every((id) => c.picks.has(id))) {
+        if (this.timer <= 0 || moveOn(this, this.missing(), dt)) {
           this.score();
           this.phase = 'reveal';
           this.timer = c.reveal[0].kind === 'truth' ? this.t('TRUTH_STEP') : this.t('STEP');
