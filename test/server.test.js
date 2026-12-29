@@ -634,7 +634,7 @@ test('khamsa over the network: teams, a TV, private hands, and a whole game play
 
     // each phone picks a random legal move using only its own messages
     const CORNERS = [0, 9, 90, 99];
-    const spots = (v, k) => v.chips.flatMap((t, i) => (k === 49 ? t >= 0 && t !== v.team && !v.lines.some((l) => l.cells.includes(i)) : t < 0 && (k === 48 ? !CORNERS.includes(i) : v.board[i] === k)) ? [i] : []);
+    const spots = (v, k) => v.chips.flatMap((t, i) => (k === 23 || k === 49 ? t >= 0 && t !== v.team && !v.lines.some((l) => l.cells.includes(i)) : t < 0 && (k === 10 || k === 36 ? !CORNERS.includes(i) : v.board[i] === k)) ? [i] : []); // J♠ J♣ remove, J♥ J♦ are wild
     let end = null, turns = 0;
     const seats = [a, b, c].map((x) => x.latest().seat);
     assert.equal(new Set(seats).size, 3);
@@ -673,7 +673,7 @@ test('junk messages and bad game actions never crash the server', async () => {
     }
     const junk = ['nope', '{}', 'null', '[]', '{"t":"g"}', '{"t":"g","a":"fire","x":"zz"}', '{"t":"g","a":"move","i":99}',
       '{"t":"g","a":"drop","col":-5}', '{"t":"g","a":"pass","to":"x"}', '{"t":"g","a":"kick","n":null}', '{"t":"g","a":"i","x":1e309}',
-      '{"t":"g","a":"tap","ms":-1}', '{"t":"g","a":"team","team":"x"}', '{"t":"g","a":"team","id":{},"team":1}', '{"t":"g","a":"start"}', '{"t":"g","a":"play","card":null,"cell":1e9}', '{"t":"g","a":"play","card":49,"cell":-1}', '{"t":"g","a":"swap","card":[]}', '{"t":"g","a":"nudge"}', '{"t":"g","a":"lobby"}', '{"t":"g","a":"rematch"}', 'x'.repeat(5000)];
+      '{"t":"g","a":"tap","ms":-1}', '{"t":"g","a":"team","team":"x"}', '{"t":"g","a":"team","id":{},"team":1}', '{"t":"g","a":"start"}', '{"t":"g","a":"play","card":null,"cell":1e9}', '{"t":"g","a":"play","card":49,"cell":-1}', '{"t":"g","a":"play","card":-1,"cell":0}', '{"t":"g","a":"swap","card":[]}', '{"t":"g","a":"nudge"}', '{"t":"g","a":"lobby"}', '{"t":"g","a":"rematch"}', 'x'.repeat(5000)];
     for (const c of cs) for (const j of junk) c.ws.send(j);
     for (const c of cs) { c.send({ t: 'ping', ts: 7 }); await c.wait((m) => m.t === 'pong'); }
     closeAll(cs);

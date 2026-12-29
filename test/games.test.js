@@ -1720,6 +1720,7 @@ test('golf: settings — Wild Three or 9 holes; today\'s course is the same in e
 // ---------------- Khamsa (cards, chips, five in a row) ----------------
 const khamsa = require('../games/khamsa');
 const KM = khamsa._test;
+const WILD = 10, REMOVE = 23; // J♥ and J♠
 
 // n people (the ones listed in `bots` are computers), started unless lobby is set
 function khamsaRoom(n, { settings = {}, bots = [], seed = 5, lobby = false, delay = 0 } = {}) {
@@ -1735,24 +1736,32 @@ const kmPut = (g, team, cells) => cells.forEach((c) => { g.chips[c] = team; });
 // put a chip on an exact square, by handing the player whose turn it is the card for it
 function kmPlay(g, seat, cell) { g.players[seat].hand[0] = g.board[cell]; return g.act(seat, { a: 'play', card: g.board[cell], cell }); }
 
-test('khamsa: the board has every card twice, never close together, with free corners, and is new each game', () => {
-  const seen = new Set();
-  for (let s = 1; s <= 400; s++) {
-    const b = KM.dealBoard(seeded(s * 31));
+test('khamsa: two real decks; every card but the Jacks is on the board twice, well apart, in order or shuffled', () => {
+  const check = (b) => {
     const at = new Map();
     b.forEach((card, c) => { if (card >= 0) at.set(card, [...(at.get(card) || []), c]); });
     assert.equal(at.size, 48);
-    for (const [card, cells] of at) { assert.equal(cells.length, 2, `card ${card}`); assert.ok(KM.farApart(...cells)); }
+    for (const [card, cells] of at) { assert.ok(!KM.isJack(card)); assert.equal(cells.length, 2, KM.cardName(card)); assert.ok(KM.farApart(...cells), KM.cardName(card)); }
     assert.deepEqual(b.flatMap((card, c) => (card === KM.FREE ? [c] : [])), [0, 9, 90, 99]);
-    seen.add(b.join());
-  }
-  assert.equal(seen.size, 400);
+  };
+  const names = (cells) => cells.map((c) => KM.cardName(c).replace('\ufe0e', '')).join(' ');
+  const order = KM.orderedBoard();
+  check(order);
+  assert.equal(names(order.slice(1, 9)), 'A♥ 2♥ 3♥ 4♥ 5♥ 6♥ 7♥ 8♥');
+  assert.equal(names(order.slice(10, 16)), '9♥ 10♥ Q♥ K♥ A♠ 2♠', 'no Jacks, then the next suit');
+  assert.deepEqual(order.slice(50, 90), order.filter((c) => c >= 0).slice(48, 88), 'the bottom half starts again');
+  const seen = new Set();
+  for (let s = 1; s <= 400; s++) { const b = KM.shuffledBoard(seeded(s * 31)); check(b); seen.add(b.join()); }
+  assert.equal(seen.size, 400, 'a new shuffle every game');
   const deck = KM.fullDeck();
   assert.equal(deck.length, 104);
-  for (let k = 0; k < 48; k++) assert.equal(deck.filter((x) => x === k).length, 2);
-  assert.equal(deck.filter((x) => x === KM.WILD).length, 4);
-  assert.equal(deck.filter((x) => x === KM.THIEF).length, 4);
+  for (let k = 0; k < 52; k++) assert.equal(deck.filter((x) => x === k).length, 2);
+  assert.equal(names(deck.filter(KM.isWild)), 'J♥ J♦ J♥ J♦', 'red Jacks are wild');
+  assert.equal(names(deck.filter(KM.isRemover)), 'J♠ J♣ J♠ J♣', 'black Jacks remove a chip');
   assert.equal(KM.FIVES.length, 192);
+  // the host's choice is what you get
+  assert.deepEqual(khamsaRoom(2).g.board, order);
+  assert.notDeepEqual(khamsaRoom(2, { settings: { board: 'mixed' } }).g.board, order);
 });
 
 test('khamsa: a card goes on its own empty squares only, the new card takes its place, then it\'s the other team\'s turn', () => {
@@ -1777,26 +1786,26 @@ test('khamsa: a card goes on its own empty squares only, the new card takes its 
   assert.equal(g.act(1, { a: 'play', card: 14, cell: b }), null);
 });
 
-test('khamsa: Wilds go on any empty square; Thieves take enemy chips, but never your own, a safe one or thin air', () => {
+test('khamsa: a red Jack goes on any empty square; a black Jack removes an enemy chip, but never your own, a safe one or thin air', () => {
   const { g, on } = khamsaRoom(2);
   const p = on(0), foe = 1 - p.team;
-  p.hand[0] = KM.WILD;
+  p.hand[0] = WILD;
   kmPut(g, foe, [55]);
-  for (const cell of [0, 9, 90, 99, 55]) assert.ok(g.act(0, { a: 'play', card: KM.WILD, cell }), `a Wild can't go on ${cell}`);
-  assert.equal(g.act(0, { a: 'play', card: KM.WILD, cell: 44 }), null);
+  for (const cell of [0, 9, 90, 99, 55]) assert.ok(g.act(0, { a: 'play', card: WILD, cell }), `a red Jack can't go on ${cell}`);
+  assert.equal(g.act(0, { a: 'play', card: WILD, cell: 44 }), null);
   assert.equal(g.chips[44], p.team);
   on(0);
-  p.hand[0] = KM.THIEF;
+  p.hand[0] = REMOVE;
   kmPut(g, foe, [11, 12, 13, 14, 15]);
   g.lines.push({ team: foe, cells: [11, 12, 13, 14, 15] });
-  assert.match(g.act(0, { a: 'play', card: KM.THIEF, cell: 13 }), /safe/);
-  assert.match(g.act(0, { a: 'play', card: KM.THIEF, cell: 44 }), /own team/);
-  assert.match(g.act(0, { a: 'play', card: KM.THIEF, cell: 77 }), /enemy/);
-  assert.match(g.act(0, { a: 'play', card: KM.THIEF, cell: 0 }), /enemy/);
-  assert.equal(g.act(0, { a: 'play', card: KM.THIEF, cell: 55 }), null);
+  assert.match(g.act(0, { a: 'play', card: REMOVE, cell: 13 }), /safe/);
+  assert.match(g.act(0, { a: 'play', card: REMOVE, cell: 44 }), /own team/);
+  assert.match(g.act(0, { a: 'play', card: REMOVE, cell: 77 }), /enemy/);
+  assert.match(g.act(0, { a: 'play', card: REMOVE, cell: 0 }), /enemy/);
+  assert.equal(g.act(0, { a: 'play', card: REMOVE, cell: 55 }), null);
   assert.equal(g.chips[55], KM.FREE);
   assert.equal(g.last.from, foe);
-  assert.equal(g.cur, 1, 'a Thief is your whole turn');
+  assert.equal(g.cur, 1, 'removing a chip is your whole turn');
 });
 
 test('khamsa: five in a row counts in every direction, and a corner counts for everyone', () => {
@@ -1817,7 +1826,7 @@ test('khamsa: five in a row counts in every direction, and a corner counts for e
   assert.equal(g.lines.length, 0);
 });
 
-test('khamsa: a sixth chip isn\'t a second khamsa, nine in a row is two, and crossing lines both count', () => {
+test('khamsa: a sixth chip isn\'t a second row, nine in a row is two, and crossing lines both count', () => {
   const { g, on } = khamsaRoom(2, { settings: { goal: '3' } });
   const p = on(0);
   kmPut(g, p.team, [31, 32, 33, 34]);
@@ -1879,7 +1888,7 @@ test('khamsa: lobby teams — pick your own, the host moves anyone, nobody is le
   g.message(m[0], { a: 'team', id: 4, team: 0 });
   g.message(m[0], { a: 'start' });
   assert.equal(g.phase, 'lobby');
-  assert.match(room.toasts.at(-1)[1], /Nobody is on Blue/);
+  assert.match(room.toasts.at(-1)[1], /Nobody is on Yellow/);
   g.message(m[1], { a: 'mix' }); // not the host
   assert.deepEqual(g.sizes(2), [4, 0]);
   g.message(m[0], { a: 'mix' });
@@ -1894,7 +1903,7 @@ test('khamsa: lobby teams — pick your own, the host moves anyone, nobody is le
   assert.deepEqual(left.g.sizes(2), [1, 1]);
 });
 
-test('khamsa: two or three teams, and how many khamsas win, follow the host\'s settings', () => {
+test('khamsa: two or three teams, and how many rows win, follow the host\'s settings', () => {
   for (const [n, settings, teams, goal] of [[2, {}, 2, 2], [3, {}, 3, 1], [3, { teams: '2' }, 2, 2], [2, { teams: '3' }, 2, 2], [6, { teams: '3' }, 3, 1], [6, { teams: '3', goal: '2' }, 3, 2], [4, { goal: '1' }, 2, 1], [12, {}, 2, 2]]) {
     const { g } = khamsaRoom(n, { settings });
     assert.equal(g.teams, teams, `${n} ${JSON.stringify(settings)}`);
@@ -1906,7 +1915,7 @@ test('khamsa: two or three teams, and how many khamsas win, follow the host\'s s
   assert.deepEqual(g.sizes(3), [4, 4, 4]);
 });
 
-test('khamsa: last call when nobody has room for five, a Thief can cancel it, then khamsas, fours and threes decide', () => {
+test('khamsa: last call when nobody has room for five, a black Jack can cancel it, then rows, fours and threes decide', () => {
   // a pattern with both colours in every stretch of four, so nobody can ever get five; only 44 is empty
   const { g, on } = khamsaRoom(2, { seed: 3 });
   const p = on(0), q = g.players[1];
@@ -1917,14 +1926,14 @@ test('khamsa: last call when nobody has room for five, a Thief can cancel it, th
   kmPlay(g, 0, 44);
   assert.equal(g.phase, 'play');
   assert.equal(g.view(null).lastCall, 2, 'one more turn each');
-  q.hand[0] = KM.THIEF;
-  assert.equal(g.act(1, { a: 'play', card: KM.THIEF, cell: 75 }), null);
-  assert.equal(g.view(null).lastCall, 0, 'the Thief opened the board again');
+  q.hand[0] = REMOVE;
+  assert.equal(g.act(1, { a: 'play', card: REMOVE, cell: 75 }), null);
+  assert.equal(g.view(null).lastCall, 0, 'the black Jack opened the board again');
   g.players[0].hand[0] = g.board[75];
   assert.equal(g.act(0, { a: 'play', card: g.board[75], cell: 75 }), null);
   assert.equal(g.view(null).lastCall, 2, 'and closing it brings last call back');
   for (const seat of [1, 0]) { // nobody does anything about it: the game is settled after a turn each
-    g.players[seat].hand = new Array(7).fill(KM.WILD); // no empty square, so nothing to play
+    g.players[seat].hand = new Array(7).fill(WILD); // no empty square, so nothing to play
     assert.equal(g.phase, 'play');
     assert.equal(g.act(seat, { a: 'pass' }), null);
   }
@@ -1935,24 +1944,24 @@ test('khamsa: last call when nobody has room for five, a Thief can cancel it, th
   const threes = khamsaRoom(2, { seed: 4 }).g; kmPut(threes, 1, [33, 34, 35]); threes.settle(); assert.deepEqual([threes.winner, threes.how], [1, 'threes']);
   const fours = khamsaRoom(2, { seed: 4 }).g; kmPut(fours, 1, [33, 34, 35, 53, 54, 55]); kmPut(fours, 0, [71, 72, 73, 74]); fours.settle(); assert.deepEqual([fours.winner, fours.how], [0, 'fours']);
   assert.deepEqual(fours.view(null).proof, [[71, 72, 73, 74]], 'the board shows what decided it');
-  const most = khamsaRoom(2, { seed: 4 }).g; most.lines.push({ team: 1, cells: [11, 12, 13, 14, 15] }); kmPut(most, 0, [71, 72, 73, 74]); most.settle(); assert.deepEqual([most.winner, most.how], [1, 'khamsas']);
+  const most = khamsaRoom(2, { seed: 4 }).g; most.lines.push({ team: 1, cells: [11, 12, 13, 14, 15] }); kmPut(most, 0, [71, 72, 73, 74]); most.settle(); assert.deepEqual([most.winner, most.how], [1, 'rows']);
 });
 
 test('khamsa: with no legal move you pass, and only then', () => {
   const { g, on } = khamsaRoom(2);
   const p = on(0);
   assert.match(g.act(0, { a: 'pass' }), /still have a move/);
-  p.hand = new Array(7).fill(KM.THIEF); // nobody has a chip down yet
+  p.hand = new Array(7).fill(REMOVE); // nobody has a chip down yet
   assert.ok(g.view({ id: 1, seat: 0 }).stuck);
   assert.equal(g.act(0, { a: 'pass' }), null);
   assert.equal(g.cur, 1);
-  g.players[1].hand = new Array(7).fill(KM.THIEF);
+  g.players[1].hand = new Array(7).fill(REMOVE);
   assert.equal(g.act(1, { a: 'pass' }), null);
   assert.equal(g.phase, 'over', 'everyone passed in a row: settle it');
 });
 
 test('khamsa: computer players finish every kind of game without an illegal move or a lost card', () => {
-  for (const [n, settings] of [[2, {}], [3, {}], [3, { teams: '2' }], [4, { goal: '3' }], [5, {}], [6, { teams: '3' }], [7, {}], [8, {}], [9, { teams: '3' }], [11, {}], [12, {}], [12, { teams: '3', goal: '3' }]]) {
+  for (const [n, settings] of [[2, {}], [2, { board: 'mixed' }], [3, {}], [3, { teams: '2' }], [4, { goal: '3' }], [5, {}], [6, { teams: '3' }], [7, {}], [8, {}], [9, { teams: '3' }], [11, {}], [12, {}], [12, { teams: '3', goal: '3' }]]) {
     for (let k = 0; k < 6; k++) {
       const { g } = khamsaRoom(n, { settings, seed: 700 + k * 11 + n, bots: [...Array(n).keys()] });
       for (let i = 0; g.phase === 'play'; i++) {
@@ -1962,7 +1971,7 @@ test('khamsa: computer players finish every kind of game without an illegal move
         assert.ok(hands.every(Number.isInteger));
         assert.equal(hands.length + g.deck.length + g.discard.length, 104);
       }
-      for (const l of g.lines) assert.ok(l.cells.every((c) => KM.CORNER.has(c) || g.chips[c] === l.team), 'a finished khamsa stays whole');
+      for (const l of g.lines) assert.ok(l.cells.every((c) => KM.CORNER.has(c) || g.chips[c] === l.team), 'a finished row stays whole');
     }
   }
 });

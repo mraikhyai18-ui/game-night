@@ -1,27 +1,27 @@
 'use strict';
-// Khamsa (خمسة, "five"): cards, chips and a 10x10 board, for 2-12 people in two or three teams.
-//  - The deck: four suits (Pearl, Dhow, Palm, Moon) numbered 1-12, two of each card, plus 4 Wilds and 4 Thieves.
-//    Every numbered card has two squares on the board. The board is dealt fresh each game and a card's two squares
-//    are never close together. The four corners are free: they count for everybody.
-//  - Your turn: play a card, put a chip on one of its squares, draw a card. A Wild goes on any empty square; a Thief
-//    takes an enemy chip off. A card whose squares are both covered can be swapped, once a turn.
-//  - Five of your team's chips in a line is a khamsa, and those chips are safe from Thieves. The next one may share one
-//    chip with it. Two teams race to 2 khamsas, three teams to 1 (the host can change both).
+// Khamsa (خمسة, "five"): playing cards, chips and a 10x10 board, for 2-12 people in two or three teams.
+//  - Two standard decks (104 cards). Every card except the Jacks has two squares on the board, well apart. The board is
+//    laid out in order so a card is easy to find, or shuffled if the host prefers. The four corners are free: they
+//    count for everybody.
+//  - Your turn: play a card, put a chip on one of its squares, draw a card. A red Jack is wild: a chip on any empty
+//    square. A black Jack removes an enemy chip. A card whose squares are both covered can be swapped, once a turn.
+//  - Five of your team's chips in a line is a row, and black Jacks can't touch it. The next row may share one chip with
+//    it. Two teams race to 2 rows, three teams to 1 (the host can change both).
 //  - The teams take turns, and so do the players inside each team, so uneven teams still get equal turns. A team that's
-//    short of players holds extra cards (in simulated games 2 against 1 went from 75% wins for the pair to about 58%).
-//  - Last call: once nobody has room for a khamsa any more, everyone gets one more turn (a Thief can reopen the board).
-//    Then the most khamsas wins, then the most fours in a row, then threes.
+//    short of players holds extra cards (in simulated games 2 against 1 went from 75% wins for the pair to about 60%).
+//  - Last call: once nobody has room for another row, everyone gets one more turn (a black Jack can reopen the board).
+//    Then the most rows wins, then the most fours in a row, then threes.
 // Computer players fill empty seats, and take over anyone who leaves mid-game.
 
 const SIZE = 10, CELLS = SIZE * SIZE, RUN = 5;
-const SUITS = ['Pearl', 'Dhow', 'Palm', 'Moon'], RANKS = 12;
-const WILD = SUITS.length * RANKS, THIEF = WILD + 1; // numbered cards are 0-47
+const SUITS = ['♥', '♠', '♦', '♣'];                   // red and black take turns, so the ordered board has clear bands
+const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'], JACK = 10;
+const DECK = SUITS.length * RANKS.length;            // a card is suit * 13 + rank, 0-51
 const FREE = -1;                                     // on the board: a corner. In chips: an empty square
-const SPECIALS = 4;                                  // of each special card
 const GAP = 4;                                       // how far apart a card's two squares are, at least
 const MAX_HAND = 9;                                  // what fits on a phone
 const IDLE = 30;                                     // seconds before the host may have the computer play for someone
-const TEAMS = [{ name: 'Red', color: '#ff4d64' }, { name: 'Blue', color: '#2ea8ff' }, { name: 'Yellow', color: '#ffc928' }];
+const TEAMS = [{ name: 'Blue', color: '#2ea8ff' }, { name: 'Yellow', color: '#ffc928' }, { name: 'Pink', color: '#ff72b6' }]; // never red or black: those are the cards
 
 const rowOf = (c) => Math.floor(c / SIZE), colOf = (c) => c % SIZE;
 const CORNER = new Set([0, SIZE - 1, CELLS - SIZE, CELLS - 1]);
@@ -31,7 +31,11 @@ function handSizes(sizes) {
   const base = handSize(sizes.reduce((a, b) => a + b, 0)), big = Math.max(...sizes);
   return sizes.map((n) => (n ? Math.min(MAX_HAND, base + Math.ceil((base * (big / n - 1)) / 2 - 0.5)) : base));
 }
-const cardName = (c) => (c === WILD ? 'Wild' : c === THIEF ? 'Thief' : `${(c % RANKS) + 1} ${SUITS[Math.floor(c / RANKS)]}`);
+const suitOf = (card) => Math.floor(card / RANKS.length), rankOf = (card) => card % RANKS.length;
+const isJack = (card) => rankOf(card) === JACK, isRed = (card) => suitOf(card) % 2 === 0;
+const isWild = (card) => isJack(card) && isRed(card), isRemover = (card) => isJack(card) && !isRed(card);
+const ON_BOARD = Array.from({ length: DECK }, (_, k) => k).filter((k) => !isJack(k)); // the 48 cards with squares
+const cardName = (card) => `${RANKS[rankOf(card)]}${SUITS[suitOf(card)]}\ufe0e`; // the last character stops phones drawing the suit as an emoji
 const shared = (a, b) => a.filter((c) => b.includes(c)).length;
 
 // every straight run of `len` squares on the board
@@ -45,14 +49,17 @@ function shuffle(a, rng) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-const fullDeck = () => [
-  ...Array.from({ length: WILD * 2 }, (_, i) => i % WILD),
-  ...new Array(SPECIALS).fill(WILD), ...new Array(SPECIALS).fill(THIEF),
-];
+const fullDeck = () => Array.from({ length: DECK * 2 }, (_, i) => i % DECK);
 
-// deal each numbered card onto two squares, at least GAP apart
+// the two squares of a card are at least GAP apart on either board
 const farApart = (a, b) => Math.max(Math.abs(rowOf(a) - rowOf(b)), Math.abs(colOf(a) - colOf(b))) >= GAP;
-function dealBoard(rng) {
+// in order: all 48 cards by suit, A to K, over the top half; then the same again over the bottom half
+function orderedBoard() {
+  let k = 0;
+  return Array.from({ length: CELLS }, (_, c) => (CORNER.has(c) ? FREE : ON_BOARD[k++ % ON_BOARD.length]));
+}
+// shuffled: a new arrangement every game
+function shuffledBoard(rng) {
   const at = shuffle(Array.from({ length: CELLS }, (_, c) => c).filter((c) => !CORNER.has(c)), rng); // card k gets at[2k], at[2k+1]
   for (let b = 1; b < at.length; b += 2) {
     if (farApart(at[b - 1], at[b])) continue;
@@ -64,7 +71,7 @@ function dealBoard(rng) {
     }
   }
   const board = new Array(CELLS).fill(FREE);
-  at.forEach((c, i) => { board[c] = i >> 1; });
+  at.forEach((c, i) => { board[c] = ON_BOARD[i >> 1]; });
   return board;
 }
 
@@ -82,7 +89,7 @@ class Khamsa {
   }
 
   // ---------- people and teams ----------
-  setting(k) { const s = this.room.settings; return String((s && s[k]) ?? 'auto'); }
+  setting(k, def = 'auto') { const s = this.room.settings; return String((s && s[k]) ?? def); }
   seated() { return this.room.seats.filter(Boolean); }
   member(seat) { return this.room.seats[seat] || null; }
   isAI(seat) { const m = this.member(seat); return !m || !!m.bot; }
@@ -143,12 +150,12 @@ class Khamsa {
       this.players[seat] = { seat, team, name: m.name.replace(/^🤖\s*/, ''), hand: [], fresh: -1, movedAt: this.n, ctrl: this.control(seat) };
       this.roster[team].push(seat);
     });
-    this.board = dealBoard(this.rng);
-    this.squares = Array.from({ length: WILD }, () => []);
+    this.board = this.setting('board', 'order') === 'mixed' ? shuffledBoard(this.rng) : orderedBoard();
+    this.squares = Array.from({ length: DECK }, () => []); // a card's two squares (none for a Jack)
     this.board.forEach((card, c) => { if (card >= 0) this.squares[card].push(c); });
     this.chips = new Array(CELLS).fill(FREE);
     this.placedAt = new Array(CELLS).fill(0);
-    this.lines = []; // finished khamsas: { team, cells }
+    this.lines = []; // finished rows: { team, cells }
     this.deck = shuffle(fullDeck(), this.rng);
     this.discard = [];
     const hands = handSizes(this.roster.map((r) => r.length));
@@ -188,11 +195,11 @@ class Khamsa {
   safe(c) { return this.lines.some((l) => l.cells.includes(c)); }
   // the squares a card can be played on right now
   targets(card, team) {
-    if (card === WILD) return this.chips.flatMap((k, c) => (k === FREE && !CORNER.has(c) ? [c] : []));
-    if (card === THIEF) return this.chips.flatMap((k, c) => (k !== FREE && k !== team && !this.safe(c) ? [c] : []));
+    if (isWild(card)) return this.chips.flatMap((k, c) => (k === FREE && !CORNER.has(c) ? [c] : []));
+    if (isRemover(card)) return this.chips.flatMap((k, c) => (k !== FREE && k !== team && !this.safe(c) ? [c] : []));
     return this.squares[card].filter((c) => this.chips[c] === FREE);
   }
-  isDead(card) { return card < WILD && this.squares[card].every((c) => this.chips[c] !== FREE); }
+  isDead(card) { return !isJack(card) && this.squares[card].every((c) => this.chips[c] !== FREE); }
   canSwap(seat) { return seat === this.cur && !this.swapped && this.players[seat].hand.some((k) => this.isDead(k)); }
   isStuck(seat) {
     const p = this.players[seat];
@@ -200,9 +207,9 @@ class Khamsa {
   }
   score(team) { return this.lines.filter((l) => l.team === team).length; }
 
-  // could this five still become a khamsa for the team? (it may share only one chip with each one they have)
+  // could this five still become a row for the team? (it may share only one chip with each one they have)
   counts(team, cells) { return this.lines.every((l) => l.team !== team || shared(l.cells, cells) <= 1); }
-  // the khamsas a chip on `cell` completes
+  // the rows a chip on `cell` completes
   newLines(team, cell) {
     const mine = (c) => CORNER.has(c) || this.chips[c] === team;
     const out = [];
@@ -245,13 +252,13 @@ class Khamsa {
     if (m.a !== 'play') return 'Unknown move';
     const cell = Number(m.cell);
     if (!this.targets(card, p.team).includes(cell)) {
-      if (card === THIEF) return this.chips[cell] === p.team ? 'That\'s your own team\'s chip' : this.safe(cell) ? 'That chip is part of a khamsa, so it\'s safe' : 'Pick an enemy chip';
+      if (isRemover(card)) return this.chips[cell] === p.team ? 'That\'s your own team\'s chip' : this.safe(cell) ? 'That chip is part of a finished row, so it\'s safe' : 'Pick an enemy chip';
       if (this.chips[cell] >= 0) return 'That square is taken';
-      return card === WILD ? 'Pick an empty square' : `${cardName(card)} doesn't go there`;
+      return isWild(card) ? 'Pick an empty square' : `${cardName(card)} doesn't go there`;
     }
-    this.last = { n: ++this.n, seat, team: p.team, kind: card === THIEF ? 'thief' : card === WILD ? 'wild' : 'place', card, cell, on: this.board[cell], made: 0 };
+    this.last = { n: ++this.n, seat, team: p.team, kind: isRemover(card) ? 'remove' : isWild(card) ? 'wild' : 'place', card, cell, on: this.board[cell], made: 0 };
     this.passes = 0;
-    if (card === THIEF) {
+    if (isRemover(card)) {
       this.last.from = this.chips[cell];
       this.chips[cell] = FREE;
     } else {
@@ -275,16 +282,16 @@ class Khamsa {
     this.turn++;
     this.beginTurn();
   }
-  // could any team still make a khamsa, without a Thief's help?
+  // could any team still make a row, without a black Jack's help?
   hasRoom() {
     return this.roster.some((_, team) => FIVES.some((f) => f.cells.every((c) => CORNER.has(c) || this.chips[c] === FREE || this.chips[c] === team) && this.counts(team, f.cells)));
   }
-  // the team's fours or threes in a row, leaving out the ones inside a khamsa
+  // the team's fours or threes in a row, leaving out the ones inside a finished row of five
   inRow(team, list) { return list.filter((f) => f.cells.every((c) => CORNER.has(c) || this.chips[c] === team) && this.counts(team, f.cells)).map((f) => f.cells); }
   tally(team) { return [this.score(team), this.inRow(team, FOURS).length, this.inRow(team, THREES).length]; }
-  settle() { // the board is full up: most khamsas, then fours, then threes
+  settle() { // the board is full up: most rows, then fours, then threes
     const all = this.roster.map((_, team) => ({ team, tally: this.tally(team) }));
-    for (const [i, how] of ['khamsas', 'fours', 'threes'].entries()) {
+    for (const [i, how] of ['rows', 'fours', 'threes'].entries()) {
       const best = Math.max(...all.map((x) => x.tally[i])), top = all.filter((x) => x.tally[i] === best);
       if (top.length === 1) { this.finish(top[0].team, how); return; }
       all.splice(0, all.length, ...top); // still level: only they go on to the next tie-break
@@ -344,8 +351,8 @@ class Khamsa {
     let best = { a: 'pass' }, top = -Infinity;
     for (const card of new Set(p.hand)) {
       for (const cell of this.targets(card, p.team)) {
-        // Wilds and Thieves are kept for when they matter; a little noise keeps the computer from being predictable
-        const v = (card === THIEF ? this.steal(p.team, cell) - 60 : this.worth(p.team, cell) - (card === WILD ? 75 : 0)) + this.rng() * 2;
+        // Jacks are kept for when they matter; a little noise keeps the computer from being predictable
+        const v = (isRemover(card) ? this.steal(p.team, cell) - 60 : this.worth(p.team, cell) - (isWild(card) ? 75 : 0)) + this.rng() * 2;
         if (v > top) { top = v; best = { a: 'play', card, cell }; }
       }
     }
@@ -467,9 +474,10 @@ module.exports = {
   meta: { id: 'khamsa', name: 'Khamsa', icon: '🖐️', min: 2, max: 12, hostStart: true, bots: true, category: 'board', tv: true,
     settings: {
       teams: { label: 'Teams', def: 'auto', options: [choice('auto', 'Auto', 'Automatic'), choice('2', '2 teams'), choice('3', '3 teams')] },
-      goal: { label: 'Khamsas to win', def: 'auto', options: [choice('auto', 'Auto', 'Automatic'), choice('1', '1 · quick'), choice('2', '2'), choice('3', '3 · long')] },
+      goal: { label: 'Rows to win', def: 'auto', options: [choice('auto', 'Auto', 'Automatic'), choice('1', '1'), choice('2', '2'), choice('3', '3')] },
+      board: { label: 'Board', def: 'order', options: [choice('order', 'In order', 'Cards in order'), choice('mixed', 'Shuffled')] },
     },
-    blurb: 'Play a card, claim its square, get five in a row. Solo or in teams, with Wilds and Thieves.' },
+    blurb: 'Play a card, put a chip on its square, get five in a row. Solo or in teams.' },
   create: (room, opts) => new Khamsa(room, opts),
-  _test: { Khamsa, TEAMS, SUITS, RANKS, WILD, THIEF, FREE, SIZE, CELLS, CORNER, FIVES, FOURS, THREES, MAX_HAND, IDLE, handSize, handSizes, cardName, fullDeck, dealBoard, farApart },
+  _test: { Khamsa, TEAMS, SUITS, RANKS, DECK, ON_BOARD, FREE, SIZE, CELLS, CORNER, FIVES, IDLE, isJack, isWild, isRemover, handSizes, cardName, fullDeck, orderedBoard, shuffledBoard, farApart },
 };

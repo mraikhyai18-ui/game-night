@@ -20,7 +20,7 @@ Party and board games for everyone on the same Wi-Fi. One computer hosts; everyo
 | Game | Players | Notes |
 |---|---|---|
 | 🌍 **Risk** | 2–6 (humans + computer) | Classic world domination, modelled on Risk: Global Domination's Classic mode: 42 territories, standard continent bonuses (Asia 7, Europe/N. America 5, Africa 3, S. America/Australia 2), automatic setup, reinforce → attack (roll or ⚡ blitz) → move in → one fortify along your own territories. Progressive cards (4, 6, 8, 10, 12, 15, +5…), +2 for owning a pictured territory, forced trade at 5 cards, eliminate someone to take their cards. The host taps **🤖 Add computer player** to fill seats; if a person leaves mid-game the computer takes over their armies (and anyone who joins can take the seat back). Pinch to zoom, drag to pan, tap a territory to act. Works in portrait; landscape shows the whole world with controls on the side. |
-| 🖐️ **Khamsa** (خمسة) | 2–12 (humans + computer) | Cards, chips and a 10×10 board, solo or in two or three teams. Play a card, put a chip on one of its two squares, get **five in a row**. Wilds go anywhere, Thieves take an enemy chip off. The board is dealt fresh every game. Works on a TV too. See *Khamsa* below. |
+| 🖐️ **Khamsa** (خمسة) | 2–12 (humans + computer) | Playing cards, chips and a 10×10 board, solo or in two or three teams. Play a card, put a chip on one of its two squares, get **five in a row**. Red Jacks are wild, black Jacks remove an enemy chip. Works on a TV too. See *Khamsa* below. |
 
 ## Run it
 
@@ -65,7 +65,7 @@ The whole suite uses one style, **Sticker Pop (dark)**, in `public/theme.css`: d
   | Nukta | 1–4 head-to-head rounds, then The Last Nukta | 2 rounds |
   | Quick Draw | first to 3, 5, 7 or 10 round wins | 5 |
   | Cornhole | first to 21 or 11, or 4 or 8 rounds (highest score wins; extra rounds if level) | first to 21 |
-  | Khamsa | 1, 2 or 3 khamsas to win; two or three teams | 2 khamsas (1 with three teams) |
+  | Khamsa | 1, 2 or 3 rows to win; two or three teams; cards in order or shuffled | 2 rows (1 with three teams), in order |
   | Golf | 9 holes or the Wild Three (3 holes); today's course, random, or a venue | 9 holes, today's course |
 
   In Cornhole the host picks it while waiting for the opponent.
@@ -161,21 +161,21 @@ Saved in `data/nukta-prompts.json`.
 
 ## Khamsa
 
-**Khamsa** (خمسة, "five") is an original card-and-board game for 2–12 people, solo or in teams. Tap a card and its two squares light up; tap one to put your chip there. You get a new card automatically.
+**Khamsa** (خمسة, "five") is an original card-and-board game for 2–12 people, solo or in teams, played with real playing cards. Tap a card and its two squares light up green; tap one to put your chip there. You get a new card automatically.
 
-- **Win:** five of your team's chips in a line, any direction, is a *khamsa*. Two teams race to **2**, three teams to **1**. The host can change both in the lobby.
-- **The deck:** four suits (🔵 Pearl, ⛵ Dhow, 🌴 Palm, 🌙 Moon) numbered 1–12, two of each card, plus 4 Wilds and 4 Thieves. Every numbered card has two squares, never close together. The board is dealt fresh each game, so there's nothing to memorise.
-- **Free corners** (the yellow hands) count for every team, so a line into a corner needs only four chips.
-- **Wild:** put a chip on any empty square. **Thief:** take one enemy chip off, unless it's part of a finished khamsa. Both ask for a second tap, so a slip can't waste one.
-- **Dead card:** when both its squares are covered it's crossed out. Tap it and press **Swap it**, once a turn.
-- **Sharing:** a second khamsa may share one chip with the first, so nine in a row counts as two.
-- **Teams:** three people play each for themselves; any other number splits into two teams (the host can pick three). In the lobby everyone can switch team, and the host can tap a name to move it, or shuffle. Teams take turns, and so do the players inside a team, so uneven teams still get the same number of turns. A team that's short of players also holds more cards.
-- **Last call:** when nobody has room for a khamsa any more, everyone gets one more turn (a Thief can open the board again). Then the most khamsas wins, then the most fours in a row, then threes. The board marks what decided it.
-- **On your phone:** a white dot marks chips put down since your last turn, and the newest chip pulses. Each team's chips have their own shape as well as colour. Tap a card while you wait to see where it goes.
+- **Win:** get five of your team's chips in a row, in any direction. Two teams race to **2 rows**, three teams to **1**. The host can change both in the lobby.
+- **The cards:** two standard decks. Every card except the Jacks is on the board twice, well apart. The board runs **in order** (hearts, spades, diamonds, clubs, A to K, then the same again below), so cards are easy to find. The host can switch to **Shuffled** for a new board every game.
+- **Red Jacks are wild:** put a chip on any empty square. **Black Jacks remove** one enemy chip, unless it's part of a finished row. Both say so on the card, and both ask for a second tap, so a slip can't waste one.
+- **FREE corners** count for every team, so a row into a corner needs only four chips.
+- **Crossed-out card:** both its squares are covered. Tap it and press **Swap it**, once a turn.
+- **Sharing:** a second row may share one chip with the first, so nine in a row counts as two.
+- **Teams** are blue, yellow and pink, so chips never look like card colours. Three people play each for themselves; any other number splits into two teams (the host can pick three). In the lobby everyone can switch team, and the host can tap a name to move it, or shuffle. Teams take turns, and so do the players inside a team, so uneven teams still get the same number of turns. A team that's short of players also holds more cards.
+- **Last call:** when nobody has room for another row, everyone gets one more turn (a black Jack can open the board again). Then the most rows wins, then the most fours in a row, then threes. The board marks what decided it.
+- **On your phone:** squares you hold a card for are tinted green on your turn, a white dot marks chips put down since your last turn, and the newest chip pulses. Each team's chips have their own shape as well as colour. Tap a card while you wait to see where it goes.
 - **Someone's gone quiet?** After 30 seconds the host gets **Play for them**, and the computer takes that one turn. If someone leaves, the computer plays their cards until they (or anyone else) join again.
 - **On a TV:** open the link the lobby shows (`…/?room=CODE&tv=1`), or start from the TV with `http://localhost:3000/?screen=khamsa`. The TV shows the board, never anyone's cards.
 
-Fairness was checked by simulation (computer against computer): with even teams each side wins about half the games, whoever goes first wins about 54%, and two against one comes out around 60/40 for the pair. A two-team game takes about 45 turns in all.
+Fairness was checked by simulation (computer against computer) on both boards: with even teams each side wins about half the games, whoever goes first wins about 54%, and two against one comes out around 60/40 for the pair. A two-team game takes about 45 turns in all.
 
 ## Golf
 
@@ -264,7 +264,7 @@ Write `games/yourgame.js` exporting `meta` and `create(room)` returning `{ seats
 
 - Table Tennis is top-down arcade style: no ball height or table bounce.
 - Cornhole bags don't flip over or roll; a bag that drops in the hole is counted when it's mostly below the board surface.
-- Khamsa computer players build, block and save their Wilds and Thieves for when they matter, but they don't plan ahead or guess what you're holding.
+- Khamsa computer players build, block and save their Jacks for when they matter, but they don't plan ahead or guess what you're holding.
 - Risk computer players are solid but not expert: they focus a continent, attack with an advantage, and fortify their borders. Steam's extra modes (capitals, fog of war, blizzards, turn timers) aren't included yet.
 - Kithba is English with Bahraini touches; the question text isn't translated to Arabic yet.
 - Trusted networks only: no accounts or encryption. Don't expose it to the internet.
