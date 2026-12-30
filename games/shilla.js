@@ -179,9 +179,10 @@ class Shilla {
   holder(place) { return this.list().find((p) => p.places[this.round] === place) || null; }
   everyone() { return this.list().every((p) => p.places[this.round]); } // has a place
   fixed(place) { return this.round < 3 && ((place === 1 && this.has('anchor')) || (place === this.list().length && this.has('knot'))); }
-  take(p, place) {
+  take(p, place, back) { // back: off your own place again, into the boat
     const r = this.round, mine = p.places[r], from = this.holder(place);
     if (!Number.isInteger(place) || place < 1 || place > this.list().length) return 'There\'s no such place';
+    if (from === p ? !back : back) return null; // a second tap on a slow connection: they have it already, or somebody else does by now
     if (mine && this.fixed(mine)) return `Place ${mine} is final in this round`;
     if (from === p) { p.places[r] = 0; this.event('back', { seat: p.seat, place }); } else {
       if (from && this.fixed(place)) return `${this.nameOf(from)} can't be moved from place ${place}`;
@@ -235,7 +236,7 @@ class Shilla {
     this.unsettle();
   }
   dropCard(p, card) { // the extra card is in: one of them goes
-    if (!this.step || this.step.kind !== 'fresh' || this.step.seat !== p.seat) return 'Nothing to drop';
+    if (!this.step || this.step.kind !== 'fresh' || this.step.seat !== p.seat) return null;
     const i = p.cards.indexOf(card);
     if (i < 0) return 'Pick one of your cards';
     p.cards.splice(i, 1);
@@ -246,7 +247,7 @@ class Shilla {
     return null;
   }
   passCard(p, card) {
-    if (!this.step || this.step.kind !== 'pass') return 'Nothing to pass on';
+    if (!this.step || this.step.kind !== 'pass') return null;
     if (!p.cards.includes(card)) return 'Pick one of your cards';
     this.step.picks[p.seat] = card;
     this.dirty = true;
@@ -462,9 +463,10 @@ class Shilla {
   }
   act(p, m) {
     switch (m.a) {
-      case 'take': return this.phase !== 'round' ? null : this.step ? 'One moment: cards are changing hands' : this.take(p, Number(m.place));
+      case 'take': // (a tap that was meant for the round before arrives too late)
+        return this.phase !== 'round' || (m.round !== undefined && m.round !== this.round) ? null : this.step ? 'One moment: cards are changing hands' : this.take(p, Number(m.place), m.back === true);
       case 'ok':
-        if (this.phase === 'round' && (!this.everyone() || this.step)) return null;
+        if (this.phase === 'round' && (!this.everyone() || this.step || (m.n !== undefined && m.n !== this.n))) return null; // n: happy with what they saw, not with what has changed since
         if (['look', 'round', 'result'].includes(this.phase)) p.ok = m.on !== false;
         return null;
       case 'use': return this.phase === 'round' ? this.propose(p, m) : null;

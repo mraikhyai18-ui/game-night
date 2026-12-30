@@ -348,6 +348,9 @@ window.GN = (() => {
   });
 
   // ---------- screens ----------
+  // Every game gets a play area of its own. One that has been used still listens to taps for the game that was on it before
+  // (or for the same game, before the connection dropped), and then every tap would count twice.
+  function freshMount() { const el = $('mount').cloneNode(false); $('mount').replaceWith(el); return el; }
   function enterRoom(type, code, again) { // again: back after a break, so draw everything afresh
     if (again) keepDraft();
     $('home').classList.add('hidden');
@@ -361,10 +364,10 @@ window.GN = (() => {
     try { history.replaceState(null, '', `?room=${code}${tvq}`); } catch {}
     if (currentType !== type || again) {
       if (current && current.destroy) current.destroy();
-      $('mount').innerHTML = '';
+      const area = freshMount();
       view = null; roomKey = '';
       currentType = type;
-      current = factories[type] ? factories[type]($('mount'), api, draft && draft.game === type ? draft.d : null) : null;
+      current = factories[type] ? factories[type](area, api, draft && draft.game === type ? draft.d : null) : null;
       draft = null; save(TAB, 'gn-draft', null);
     }
   }
@@ -376,7 +379,7 @@ window.GN = (() => {
     closeAsk(); drawAway(); keepAwake();
     if (chatUi) chatUi.gone();
     document.body.classList.remove('tv'); screenGame = null;
-    $('mount').innerHTML = '';
+    freshMount();
     $('room').classList.add('hidden');
     $('home').classList.remove('hidden');
     $('panel').classList.add('hidden');

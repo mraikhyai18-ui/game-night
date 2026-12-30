@@ -2234,7 +2234,7 @@ test('shilla: four rounds of taking places, from the boat or from each other, an
   go(0, 'ok'); assert.equal(p(0).ok, false, 'not before everybody has a place');
   for (const place of [0, 4, -1, 1.5, 'x', undefined]) go(0, 'take', { place });
   assert.equal(p(0).places[0], 0); assert.match(lastToast(room), /no such place/);
-  go(0, 'take', { place: 3 }); go(0, 'take', { place: 3 }); assert.equal(p(0).places[0], 0, 'tapping your own place steps back');
+  go(0, 'take', { place: 3 }); go(0, 'take', { place: 3, back: true }); assert.equal(p(0).places[0], 0, 'tapping your own place steps back');
   go(0, 'take', { place: 3 }); go(2, 'take', { place: 1 }); go(0, 'ok'); go(1, 'ok'); assert.equal(g.round, 0);
   go(2, 'take', { place: 3 }); assert.deepEqual(g.list().map((x) => x.ok), [false, false, false], 'any change and everyone is asked again');
   go(0, 'take', { place: 1 }); for (const i of [0, 1]) go(i, 'ok'); assert.equal(g.round, 0); go(2, 'ok');
@@ -2262,6 +2262,14 @@ test('shilla: right order finds a pearl, wrong order meets a shark, exact ties m
   go(1, 'start'); assert.equal(g.phase, 'over'); go(0, 'start'); assert.deepEqual([g.phase, g.pearls, g.dive], ['round', 0, 1]);
   for (let k = 0; k < 3; k++) { play(T, [['Ah', 'As'], ['3c', '5d'], ['9h', '9s'], ['Jh', '2c']], [1, 2, 3, 4]); if (g.phase === 'result') for (let i = 0; i < 4; i++) go(i, 'ok'); }
   assert.deepEqual([g.phase, g.sharks, g.view(null).won], ['over', 3, false]);
+});
+
+test('shilla: taps that come twice or too late, as they do online, do no harm', () => {
+  const { g, go, p, room, m } = shillaRoom(3); go(0, 'take', { place: 2, round: 0 }); const n = g.n; go(0, 'take', { place: 2, round: 0 }); assert.equal(p(0).places[0], 2, 'an impatient second tap keeps the place'); assert.equal(g.n, n);
+  go(1, 'take', { place: 2, round: 0 }); go(0, 'take', { place: 2, round: 0, back: true }); assert.deepEqual([p(0).places[0], p(1).places[0]], [0, 2], 'stepping back from a place somebody has just taken'); go(0, 'take', { place: 1 }); go(2, 'take', { place: 3 });
+  const seen = g.view(m[0]).last.n; go(2, 'take', { place: 1 }); go(0, 'take', { place: 3 }); go(1, 'ok', { n: seen }); assert.equal(p(1).ok, false, 'happy with an order that has changed since'); go(1, 'ok', { n: g.view(m[1]).last.n }); assert.equal(p(1).ok, true);
+  go(0, 'ok', { n: g.n }); go(2, 'ok', { n: g.n }); assert.equal(g.round, 1); go(0, 'take', { place: 1, round: 0 }); assert.equal(p(0).places[1], 0, 'meant for the round before'); go(0, 'take', { place: 1, round: 1 }); assert.equal(p(0).places[1], 1);
+  go(0, 'drop', { card: p(0).cards[0] }); go(0, 'pass', { card: p(0).cards[0] }); assert.equal(p(0).cards.length, 2); assert.deepEqual(room.toasts, []);
 });
 
 test('shilla: twists', () => {

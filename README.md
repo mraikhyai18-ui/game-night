@@ -319,7 +319,7 @@ The host computer runs the physics on a background thread and sends every phone 
 - `games/kithba-store.js`, `admin.js`, `public/admin.html`: your questions, the admin API and page
 - `public/vendor/qrcode.js`: QR code generator (Kazuhiko Arase, MIT) for the big-screen lobby
 - `data/` (created on first run): your questions, what's been played, and the admin PIN — back this folder up if you care about your questions
-- `test/`: `npm test` (Node 22+) runs 196 rule, physics, AI, admin, chat and multiplayer tests
+- `test/`: `npm test` (Node 22+) runs 197 rule, physics, AI, admin, chat and multiplayer tests
 
 ## Adding a game
 

@@ -442,12 +442,13 @@ GN.register('shilla', (root, api) => {
       else if (act === 'helper') openHelper();
       else if (act === 'give') { if (picked >= 0) api.send({ a: v.helper.step.kind === 'pass' ? 'pass' : 'drop', card: picked }); }
       else if (act === 'yes' || act === 'no') api.send({ a: 'agree', yes: act === 'yes' });
-      else if (['ok', 'go', 'start', 'lobby'].includes(act)) api.send({ a: act });
+      else if (act === 'ok') api.send({ a: 'ok', n: v.last ? v.last.n : undefined });
+      else if (['go', 'start', 'lobby'].includes(act)) api.send({ a: act });
       else { lobby.click(act); return; }
       api.sound('tap');
     } else if (give) { picked = picked === Number(give.dataset.give) ? -1 : Number(give.dataset.give); api.sound('tap'); render(); }
     else if (guess) { api.send({ a: 'guess', v: Number(guess.dataset.guess) }); api.sound('tap'); }
-    else if (place && v && placing()) { api.send({ a: 'take', place: Number(place.dataset.place) }); api.sound('tap'); }
+    else if (place && v && placing()) { const n = Number(place.dataset.place), own = me() && me().places[v.round] === n; api.send({ a: 'take', place: n, round: v.round, ...(own ? { back: true } : {}) }); api.sound('tap'); }
   });
 
   const LEVEL = { easy: '<b>Easy:</b> just the dives. Best for a first game.', normal: '<b>Normal:</b> a twist after every pearl, a helper after every shark.', hard: '<b>Hard:</b> like Normal, plus one twist that stays all game.', expert: '<b>Expert:</b> two twists every dive, no helpers, and the second shark ends it.' };
