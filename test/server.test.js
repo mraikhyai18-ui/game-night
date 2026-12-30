@@ -213,10 +213,10 @@ test('cornhole: physics runs off the main thread (server keeps ticking during a 
   } finally { await srv.close(); }
 });
 
-test('risk: host adds computer players, game runs, cards stay private, bots-only rooms close', async () => {
+test('computer players: only the host adds and removes them, they play, and a room with nobody else in it closes', async () => {
   const srv = await startServer();
   try {
-    const { cs: [host, guest] } = await pair(srv, 'risk');
+    const { cs: [host, guest] } = await pair(srv, 'khamsa');
     guest.send({ t: 'bot', op: 'add' }); // not host: ignored
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(host.latest('room').members.length, 2);
@@ -224,31 +224,41 @@ test('risk: host adds computer players, game runs, cards stay private, bots-only
     const r = await host.wait((m) => m.t === 'room' && m.members.length === 3);
     const bot = r.members.find((m) => m.bot);
     assert.ok(bot && bot.seat >= 0 && /🤖/.test(bot.name));
-    host.send({ t: 'bot', op: 'add' }); host.send({ t: 'bot', op: 'remove', id: bot.id });
+    host.send({ t: 'bot', op: 'add' }); guest.send({ t: 'bot', op: 'remove', id: bot.id }); host.send({ t: 'bot', op: 'remove', id: bot.id });
     await host.wait((m) => m.t === 'room' && m.members.length === 3 && !m.members.some((x) => x.id === bot.id));
-    const room = [...srv.rooms.values()].find((x) => x.type === 'risk');
-    room.game.botDelay = 0.02;
+    const room = [...srv.rooms.values()].find((x) => x.type === 'khamsa'), g = room.game;
+    g.botDelay = 0.02;
     host.g({ a: 'start' });
-    const v = await host.wait((m) => m.t === 'v' && m.players);
-    assert.equal(v.players.length, 3);
-    assert.equal(v.terr.length, 42);
-    // the computer plays its turns
-    const g = room.game;
-    for (let i = 0; i < 400 && !(g.isAI(g.cur)); i++) {
-      const me = g.cur, c = me === host.latest('room').members.find((x) => x.name === 'P0').seat ? host : guest;
-      const vv = c.latest();
-      if (vv.phase === 'reinforce') { if (vv.mustTrade) c.g({ a: 'trade', cards: vv.mySets[0] }); else c.g({ a: 'place', terr: vv.terr.findIndex((t) => t[0] === me), n: vv.remaining }); }
-      else c.g({ a: 'endTurn' });
-      await new Promise((r) => setTimeout(r, 30));
-    }
-    const turn = g.turnNo;
-    await host.wait((m) => m.t === 'v' && m.turnNo > turn + 0, 8000);
-    // private cards: every view only lists your own
-    for (const c of [host, guest]) { const vv = c.latest(); assert.ok(Array.isArray(vv.myCards)); assert.ok(vv.players.every((p) => typeof p.cards === 'number')); }
-    // both humans leave: room must close even though a computer is still seated
+    await host.wait((m) => m.t === 'v' && m.phase === 'play');
+    // the computer plays when its turn comes
+    const seat = host.latest('room').members.find((m) => m.bot).seat;
+    while (g.cur !== seat) g.turn++;
+    g.beginTurn(); g.dirty = true;
+    const n = g.n;
+    await host.wait((m) => m.t === 'v' && m.last && m.last.seat === seat && m.last.n > n, 5000);
+    // both humans leave: the room must close even though a computer is still seated
     leaveAll([host, guest]);
-    await new Promise((r) => setTimeout(r, 200));
-    assert.equal([...srv.rooms.values()].filter((x) => x.type === 'risk').length, 0);
+    await new Promise((r2) => setTimeout(r2, 200));
+    assert.equal(srv.rooms.size, 0);
+  } finally { await srv.close(); }
+});
+
+test('games that have been taken out: a clear answer for old pages and links, and nothing left of them', async () => {
+  const srv = await startServer();
+  try {
+    const list = await (await fetch(`${srv.url}/api/games`)).json(), page = await (await fetch(`${srv.url}/`)).text();
+    for (const game of ['golf', 'risk']) {
+      assert.ok(!list.some((g) => g.id === game));
+      for (const mode of ['create', 'quick', 'screen']) {
+        const c = client(srv.port); await c.ready;
+        c.send({ t: 'join', name: 'Old page', mode, game, watch: mode === 'screen' });
+        assert.match((await c.wait((m) => m.t === 'error')).msg, /Unknown game/);
+        closeAll([c]);
+      }
+    }
+    assert.equal(srv.rooms.size, 0);
+    for (const [, file] of page.matchAll(/<script src="([^"]+)"/g)) assert.equal((await fetch(`${srv.url}/${file}`)).status, 200, file);
+    for (const g of list) assert.ok(page.includes(`games/${g.id}.js`), `${g.id} has a screen`);
   } finally { await srv.close(); }
 });
 
@@ -848,27 +858,6 @@ test('play history over the network: shared by rooms, survives a restart, admin 
   } finally { await srv.close(); require('fs').rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('golf over the network: solo start, a shot flies, the other phone and the TV see it', async () => {
-  const srv = await startServer();
-  try {
-    const { cs: [a, b], code } = await pair(srv, 'golf', 2);
-    a.send({ t: 'set', key: 'holes', v: 3 });
-    await b.wait((m) => m.t === 'room' && m.settings.holes === 3);
-    const tv = client(srv.port); await tv.ready;
-    tv.send({ t: 'join', name: '📺 Screen', mode: 'code', code, watch: true });
-    await tv.wait((m) => m.t === 'joined');
-    a.g({ a: 'start' });
-    const v = await a.wait((m) => m.t === 'v' && m.phase === 'play' && m.me);
-    assert.equal(v.course.holes.length, 3);
-    a.g({ a: 'shot', aim: 0, club: '8i', p: 0.9 });
-    const seen = await b.wait((m) => m.t === 'v' && m.players && m.players.some((p) => p.id !== undefined && p.shot));
-    assert.ok(seen.players.find((p) => p.shot).shot.frames.length > 5);
-    const tvv = await tv.wait((m) => m.t === 'v' && m.phase === 'play');
-    assert.ok(!tvv.me && tvv.players.length === 2, 'the TV gets the leaderboard, no ball of its own');
-    closeAll([a, b, tv]);
-  } finally { await srv.close(); }
-});
-
 // ---------- phones that drop out and come back ----------
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const drop = (c) => { c.ws.close(); }; // what a phone does when its screen locks
@@ -946,7 +935,7 @@ test('away: only the Leave button really quits', async () => {
 });
 
 test('away: alone against computers, the game waits for you', async () => {
-  for (const game of ['risk', 'khamsa', 'shilla', 'jibna']) {
+  for (const game of ['khamsa', 'shilla', 'jibna']) {
     const srv = await startServer();
     try {
       const a = client(srv.port); await a.ready;
@@ -1034,8 +1023,8 @@ test('away: starting something else gives the kept seat up straight away', async
     const { key } = joined(b); drop(b);
     await a.wait((m) => m.t === 'room' && member(m, 'P1').away);
     const c = client(srv.port); await c.ready;
-    c.send({ t: 'join', name: 'P1', mode: 'create', game: 'golf', key });
-    await c.wait((m) => m.t === 'joined' && m.game === 'golf');
+    c.send({ t: 'join', name: 'P1', mode: 'create', game: 'quickdraw', key });
+    await c.wait((m) => m.t === 'joined' && m.game === 'quickdraw');
     await a.wait((m) => m.t === 'room' && m.members.length === 1);
     closeAll([a, c]);
   } finally { await srv.close(); }

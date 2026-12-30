@@ -27,6 +27,8 @@ input::placeholder { color: var(--muted); }
 .section { color: #fff; font-weight: 700; }
 /* game cards: bright stickers with ink text */
 .grid { gap: 14px; }
+/* phones: two cards to a row. With an odd number the last one takes the whole row, so there's no hole beside it */
+@media (min-width: 346px) and (max-width: 509px) { .grid .card:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 .card { border: 2.5px solid var(--ink); border-radius: 22px; box-shadow: 0 5px 0 var(--ink); color: var(--dark); min-height: 150px; padding: 14px; gap: 2px; transition: transform .08s, box-shadow .08s; }
 .card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
 .card.board { border-color: var(--ink); }
@@ -36,11 +38,11 @@ input::placeholder { color: var(--muted); }
 .card .ppl { color: var(--dark); background: rgba(255,255,255,.7); border: 2px solid var(--ink); border-radius: 999px; padding: 2px 9px; align-self: flex-start; font-weight: 700; font-size: 11.5px; }
 .card[data-game=pong] { background: #4cc9f0; } .card[data-game=battleship] { background: #8b9bff; } .card[data-game=cornhole] { background: #ffb020; }
 .card[data-game=kithba] { background: #ff6b81; } .card[data-game=nukta] { background: #b388ff; } .card[data-game=connect4] { background: #ffd23f; }
-.card[data-game=quickdraw] { background: #ff9154; } .card[data-game=golf] { background: #4ade80; } .card[data-game=risk] { background: #2dd4bf; }
+.card[data-game=quickdraw] { background: #ff9154; }
 .card[data-game=khamsa] { background: #ff8ad1; } .card[data-game=shilla] { background: #5ec8ff; } .card[data-game=jibna] { background: #ffe07a; }
 /* big-screen blocks */
-.tvsec, .tvsec.nk, .tvsec.golf { border: 2.5px solid var(--ink) !important; box-shadow: 0 5px 0 var(--ink); border-radius: 22px; color: var(--dark); background: #ff6b81 !important; }
-.tvsec.nk { background: #b388ff !important; } .tvsec.golf { background: #4ade80 !important; }
+.tvsec, .tvsec.nk { border: 2.5px solid var(--ink) !important; box-shadow: 0 5px 0 var(--ink); border-radius: 22px; color: var(--dark); background: #ff6b81 !important; }
+.tvsec.nk { background: #b388ff !important; }
 .tvsec h3 { font-size: 21px; font-weight: 700; } .tvsec .ar { opacity: 1; }
 .tvsec p, .tvsec.nk p, .tvsec .steps, .tvsec.nk .steps { color: var(--dark); font-size: 14px; }
 .tvsec .steps li { background: #fff; border: 2px solid var(--ink); font-weight: 600; color: var(--dark); }
@@ -100,7 +102,7 @@ input[type=text]:focus { box-shadow: 0 3px 0 var(--ink), inset 0 0 0 1.5px rgba(
 #sheet { box-shadow: var(--rim); }
 .g-over .box { box-shadow: 0 6px 0 var(--ink), var(--rim); }
 /* the bright stickers get a softer white rim too */
-.card, .tvsec, .tvsec.nk, .tvsec.golf, body .nk .nk-q { box-shadow: 0 5px 0 var(--ink), inset 0 0 0 2px rgba(255,255,255,.3) !important; }
+.card, .tvsec, .tvsec.nk, body .nk .nk-q { box-shadow: 0 5px 0 var(--ink), inset 0 0 0 2px rgba(255,255,255,.3) !important; }
 .card:active { box-shadow: 0 1px 0 var(--ink), inset 0 0 0 2px rgba(255,255,255,.3) !important; }
 
 /* ---------- Kithba: keeps its Bahraini red, in sticker form ---------- */
@@ -129,28 +131,6 @@ body .kb .kb-qcat { background: rgba(0,0,0,.3); border: 2px solid var(--ink); }
 body .tvl-join { border: 3px solid var(--ink); box-shadow: 0 10px 0 var(--ink), inset 0 0 0 2px rgba(0,0,0,.06); }
 body .tvl-slot { border: 3px solid var(--ink); box-shadow: 0 6px 0 var(--ink), inset 0 0 0 2px rgba(255,255,255,.25); }
 body .tvl-slot.empty { border: 3px dashed rgba(255,255,255,.2); box-shadow: none; }
-
-/* ---------- Golf: sticker controls over the course ---------- */
-body .gf { font-family: Fredoka, system-ui; }
-body .gf .gf-clubs button { border: 2.5px solid var(--ink); background: var(--panel); box-shadow: 0 3px 0 var(--ink), var(--rim); font-weight: 700; }
-body .gf .gf-clubs button.on { background: #ffd23f; color: var(--dark); }
-body .gf .gf-clubs { padding-bottom: 8px; }
-body .gf .gf-swing { border: 2.5px solid var(--ink); background: var(--accent); color: #fff; box-shadow: 0 4px 0 var(--ink), inset 0 0 0 1.5px rgba(255,255,255,.28); font-weight: 700; }
-body .gf .gf-swing:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
-body .gf .gf-btns button { border: 2.5px solid var(--ink); background: var(--panel); box-shadow: 0 3px 0 var(--ink), var(--rim); }
-body .gf .gf-lie, body .gf .gf-toast { border: 2px solid var(--ink); background: rgba(44,36,82,.92); box-shadow: 0 3px 0 var(--ink), var(--rim); font-weight: 600; }
-body .gf .gf-meter { border: 2.5px solid var(--ink); box-shadow: 0 4px 0 var(--ink), var(--rim); }
-body .gf .gf-card { background: rgba(14,10,30,.88); }
-body .gf .gf-box, body .gf-tv .gf-box { background: var(--panel); border: 2.5px solid var(--ink); box-shadow: 0 6px 0 var(--ink), var(--rim); border-radius: 24px; }
-body .gf .gf-box .sub { color: var(--muted); }
-body .gf .gf-tbl th, body .gf .gf-tbl td { border-bottom-color: rgba(255,255,255,.1); }
-body .gf .gf-tbl .b2 { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px #ffd23f; }
-body .gf .gf-tbl tr.me td { background: rgba(255,210,63,.14); }
-body .gf .gf-act button { border: 2.5px solid var(--ink); background: var(--accent); color: #fff; box-shadow: 0 4px 0 var(--ink), inset 0 0 0 1.5px rgba(255,255,255,.28); font-weight: 700; }
-body .gf .gf-act button.ghost { background: var(--panel-2); color: #fff; border: 2.5px solid var(--ink); box-shadow: 0 4px 0 var(--ink), var(--rim); }
-body .gf canvas.gf-mini { border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink), inset 0 0 0 1.5px rgba(255,255,255,.3); }
-body .gf .gf-dist { border: 2px solid var(--ink); background: rgba(44,36,82,.92); }
-body .gf-tv { font-family: Fredoka, system-ui; }
 
 /* ---------- Cornhole: sticker score bar and panels over the yard ---------- */
 body .ch { font-family: Fredoka, system-ui; }

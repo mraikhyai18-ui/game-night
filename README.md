@@ -13,13 +13,11 @@ Party and board games for everyone on the same Wi-Fi. One computer hosts; everyo
 | 🤠 **Quick Draw** | 2–8 | Wait for green, then tap first. Tapping early (or on the yellow fake-out) sits you out for the round. First to 5 (the host can pick 3, 5, 7 or 10). |
 | 🤥 **Kithba** (كذبة) | 2–8 | Fibbage-style bluffing with true facts, in 10 categories (Bahrain, Hollywood, Bollywood, TV series, animated films, football, car logos, geography, proverbs, general trivia). Everyone types a believable lie for the blank, then picks the real answer from all the lies. **+1000** for finding the truth, **+500** for every friend who falls for your lie. 2 rounds of 3 questions by default (the host picks 1–4); every round after the first is ×2, then one **Final Kithba** at ×3. Stuck? **🎲 Lie for me**. ❤️ the funniest lies for the "lie of the game" award. |
 | 😂 **Nukta** (نكتة) | 3–8 | Quiplash-style. Answer two prompts with the funniest thing you can think of; each prompt goes to two players and everyone else votes head to head. Points split by vote share, sweep every vote for a **NUKTA!** bonus. 2 rounds by default (the host picks 1–4); every round after the first is ×2, then **The Last Nukta**: everyone answers one prompt, 3 votes each. Best on a TV. |
-| ⛳ **Golf** | 1–8 | Nine holes (or a 3-hole **Wild Three**), solo or together. Tap to aim, pick a club, press **Swing** and tap to stop the meter. Everyone plays their own ball on the same course at their own pace; the scorecards fill in live, and the TV shows the leaderboard. Computer golfers can join. |
 
 ### Board games
 
 | Game | Players | Notes |
 |---|---|---|
-| 🌍 **Risk** | 2–6 (humans + computer) | Classic world domination, modelled on Risk: Global Domination's Classic mode: 42 territories, standard continent bonuses (Asia 7, Europe/N. America 5, Africa 3, S. America/Australia 2), automatic setup, reinforce → attack (roll or ⚡ blitz) → move in → one fortify along your own territories. Progressive cards (4, 6, 8, 10, 12, 15, +5…), +2 for owning a pictured territory, forced trade at 5 cards, eliminate someone to take their cards. The host taps **🤖 Add computer player** to fill seats; if a person leaves mid-game the computer takes over their armies (and anyone who joins can take the seat back). Pinch to zoom, drag to pan, tap a territory to act. Works in portrait; landscape shows the whole world with controls on the side. |
 | 🖐️ **Khamsa** (خمسة) | 2–12 (humans + computer) | Playing cards, chips and a 10×10 board, solo or in two or three teams. Play a card, put a chip on one of its two squares, get **five in a row**. Red Jacks are wild, black Jacks remove an enemy chip. Works on a TV too. See *Khamsa* below. |
 | 🤿 **Shilla** (شلّة) | 3–8 (humans + computer) | One crew, no talking about your cards. Everyone holds two cards; over four rounds you take places on a rope, from the weakest hand to the strongest. The right order finds a pearl, a wrong one meets a shark. Three pearls and you all win. Works on a TV too. See *Shilla* below. |
 | 🧀 **Jibna** (جبنة) | 2–4 (humans + computer) | Make cheese at four places on a table that turns: a souq, a café, a picnic in the desert and a map of Bahrain. Everyone plays at the same time. Older cheese is worth more, but keeps your helper busy for longer. The biggest game here: about 14 turns, or 9 in a short game. Works on a TV too. See *Jibna* below. |
@@ -47,7 +45,7 @@ Lets people play from anywhere, not just on your Wi-Fi. Nothing in the game need
 What the free plan means:
 - **It sleeps after 15 minutes with nobody connected.** The first person to open it afterwards waits about a minute while it wakes. Games in progress keep it awake.
 - **Changes made online don't last.** Questions added in `/admin`, and the "recently played" memory, are lost whenever it sleeps or restarts. Edit questions on your laptop copy and upload the two `data` files again; Render redeploys by itself.
-- **Fast action games feel slower than on Wi-Fi.** Every move goes to Frankfurt and back (roughly 0.1 s from the Gulf). Turn-based games (Kithba, Nukta, Golf, Battleship, Risk, Khamsa, Shilla, Jibna, Connect Four) are unaffected; Table Tennis and Cornhole will feel a little laggy. The free server is also small (a tenth of a CPU): fine for a game night, not for many rooms at once.
+- **Fast action games feel slower than on Wi-Fi.** Every move goes to Frankfurt and back (roughly 0.1 s from the Gulf). Turn-based games (Kithba, Nukta, Battleship, Khamsa, Shilla, Jibna, Connect Four) are unaffected; Table Tennis and Cornhole will feel a little laggy. The free server is also small (a tenth of a CPU): fine for a game night, not for many rooms at once.
 - **Anyone with the address can open it.** Rooms still need their code, and `/admin` always asks for the PIN online.
 - **Updating:** upload the changed files to the same GitHub repository; Render picks them up and redeploys.
 
@@ -58,7 +56,7 @@ The whole suite uses one style, **Sticker Pop (dark)**, in `public/theme.css`: d
 ## Playing
 
 - Pick a game → **Quick match** (joins anyone waiting for that game) or **Private room** (gives a 4-letter code to share). Open tables also show on the home screen.
-- 2-player games start as soon as the second person joins. Quick Draw, Kithba, Nukta, Golf, Risk, Khamsa, Shilla and Jibna have a lobby; the 👑 host taps **Start**.
+- 2-player games start as soon as the second person joins. Quick Draw, Kithba, Nukta, Khamsa, Shilla and Jibna have a lobby; the 👑 host taps **Start**.
 - **Game length:** in games that have rounds, the host picks how long a game lasts. They choose it in the lobby, or on the end screen before *Play again* or *Rematch*. Everyone else, and the TV, sees the choice. It can't be changed mid-game.
 
   | Game | Choice | Default |
@@ -68,7 +66,6 @@ The whole suite uses one style, **Sticker Pop (dark)**, in `public/theme.css`: d
   | Quick Draw | first to 3, 5, 7 or 10 round wins | 5 |
   | Cornhole | first to 21 or 11, or 4 or 8 rounds (highest score wins; extra rounds if level) | first to 21 |
   | Khamsa | 1, 2 or 3 rows to win; two or three teams; cards in order or shuffled | 2 rows (1 with three teams), in order |
-  | Golf | 9 holes or the Wild Three (3 holes); today's course, random, or a venue | 9 holes, today's course |
   | Shilla | Easy, Normal, Hard or Expert (a game is 3 to 5 dives, 2 to 4 on Expert) | Easy |
   | Jibna | Full (15 cheeses each) or Short (10) | Full |
 
@@ -83,7 +80,7 @@ Only **Leave** gives up a seat. A phone that locks, switches to another app or l
 - **What the others see:** 💤 and the name at the top. Tap it to see how long the seat is kept; the 👑 host can take someone out sooner. A host who's away for 10 seconds passes the crown on, and gets it back on returning.
 - **Two-player games** wait when it's the away player's move. Table Tennis stops at once and counts in 3-2-1.
 - **Kithba, Nukta and Quick Draw** carry on as long as enough players are left. Once everyone here has answered, a round waits 10 more seconds for anyone who's away.
-- **Risk and Khamsa:** if it's their turn, the computer plays it after 30 seconds. **Golf** keeps their scorecard.
+- **Khamsa:** if it's their turn, the computer plays it after 30 seconds.
 - **Shilla and Jibna:** once everyone here is done, the game waits 30 more seconds, then the computer plays for whoever's away until they're back.
 - **If nobody has the game on their screen**, it waits.
 - **The screen stays on while you play**, but only online: browsers allow it on `https://` addresses, not on `http://192.168…`. So on Wi-Fi play phones still lock as usual, and come back by themselves. A phone nobody touches for 10 minutes may lock too, to save its battery.
@@ -239,47 +236,6 @@ Fairness was checked by simulation (computer against computer) on both boards: w
 
 Balance was checked by simulation (computer against computer): the four places bring in about the same, and the four dairies end up within a point of each other. Full games end around 65 to 75 points, with the winner 5 to 7 ahead.
 
-## Golf
-
-A daily nine-hole golf game in the style of browser golf like Daily Holes: same mechanics, same kinds of venues and hazards.
-
-**Two views** (🗺️ / 🎥 switches; the phone remembers your choice):
-- **3D, behind the ball** (the default): shaped ground with banks, a raised tee and green, bunkers and water dug in, trees, mountains, sea and sky for each venue. The camera follows the ball in flight. A mini-map in the corner shows the whole hole, your ball, the other golfers and the line of your shot.
-- **Map:** the whole hole from above. Drag to look around, pinch or ＋/－ to zoom.
-
-**Detail level:** phones with 4 CPU cores or less (or 3 GB memory or less) start in low detail: fewer trees and grass clumps, a coarser ground mesh, smaller shadows, no anti-aliasing. If your first shot's flight stutters (under about 20 fps), the game drops to low detail by itself and remembers it on that phone. If the browser can't do WebGL, you get the map view.
-
-**Playing a shot**
-- **Aim (3D):** tap the course (or the mini-map) where you want to go. Drag sideways to turn the aim, up and down to make it longer or shorter (half a yard per pixel). A touch that starts while the score card is closing or a new hole is appearing is ignored, so a double tap on *Next hole* can't move your aim. Dots arc to where a **full swing** lands (before wind). If your target is shorter than that, it shows as an orange marker labelled with its distance and the full-swing carry (e.g. *90 yd · full 131*). 🎯 puts the aim back on the default line. Trees between the camera and the ball are hidden (the ball flies over them; trees only matter where it lands).
-- **Aim (map):** drag to look around the hole, tap the course where you want to go. The line and a ring show where a full swing of the club lands (before wind).
-- The club is picked for the distance; tap another club to override. Over water (crossings) it picks one that carries the gap at about 90%, so it doesn't take a perfect swing.
-- **Clubs** (full, pure strike): Driver 278, 3 wood 243, 5 wood 221, 4 iron 199, 6 iron 179, 8 iron 156, Wedge 131 yd.
-- **Swing meter:** press **Swing**, then tap anywhere to stop it. It always moves at the same speed. When your target is shorter than a full swing, an **orange mark** on the meter shows where to stop for it (allowing for roll: about the club's roll, twice that on the green). The power comes from the moment your finger touches, so a busy phone doesn't make shots stronger (a tap made in time still counts even if the phone handles it after the bar reaches the top).
-  - Gold band (94.5–100%): **pure**. Up to 8% further and much straighter.
-  - Green (72–94.5%): **solid**.
-  - Below 72%: a controlled part swing. Stop at half for about half the distance.
-  - Red (past 100%): **overswing**. Little extra distance, and the ball curves.
-- **The lie** changes the next shot: rough 84% distance and a wider spread, deep rough 62%, bunker and leaf piles 70% (and never more than 160 yd), cart path 92%, bridge 94%.
-- **Rollout** depends on where it lands: green and cart path about twice the fairway, the bridge more, rough under a quarter, deep rough a tenth, sand almost nothing. A clean strike rolls further; a soft one stops sooner.
-- **Wind:** one per hole, shown as an arrow and mph. About 0.4% carry per mph into or with the wind (a tailwind also adds roll), and a crosswind pushes the ball sideways.
-- **On the green the hole is over:** inside the **gold ring** is one putt, inside the **pale ring** two, anywhere else on the green three. The rings are smaller on sloping greens. Roll it in (or dunk it) to hole out.
-- Water and lava cost a stroke and a drop on playable ground. Trees stop the ball in the deep rough. If you haven't finished after par + 3 shots, you pick up and score par + 4.
-
-**Venues**
-- 🌲 **Pine Forest:** tall pines both sides, leaf piles on the fairway, woodland lakes, and a 🐿️ squirrel that runs off with balls in its patch.
-- 🌊 **Coastal Links:** sea down one side, sandy dunes, island greens, crossings, and a 🐦 gull.
-- ⛰️ **Highland Peaks:** high ground on one side (the ball rolls away from it), kick boulders, and a 🦫 marmot.
-- 🌋 **Volcanic Island:** black rock, glowing lava pools, basalt rocks that kick the ball on, and a 🦀 crab.
-- 🎃 **Spooky Forest:** the pine forest at dusk, a lake and a haunted mansion, jack-o'-lanterns that kick the ball on, and a 👻 ghost that carries balls to its crypt in the deep rough.
-
-**Obstacles any venue can have:** the **burn** (a diagonal river, sometimes with a bridge), **crossings** (a whole hole played island to island over water; a ball in the water is replayed from where you hit it), the **gust** (a band of fast air drawn as moving streaks; it bends a low ball, and a high one flies over it), **island greens** (with a drop zone), the **portal** (a ball that stops on the teal satellite green comes out beside the pin), the **arm** (a red bar sweeping in front of the green that flings the ball away), and **cart paths** (land on one and it runs a long way).
-
-**Settings** (the host, in the lobby or before *Play again*):
-- **Holes:** 9, or the **Wild Three** (3 holes, at most one obstacle).
-- **Course:** *Today's* (made from the date, so everyone playing today gets the same holes and wind, in any room), *Random*, or a random course at the venue you pick.
-
-**Together:** everyone plays the same course at their own pace. Other golfers on your hole show as coloured balls, and you watch their shots fly. 📋 opens the scorecard. The host can end the round early. Open `http://localhost:3000/?screen=golf` (or **Show Golf on this screen**) on a TV for a live leaderboard.
-
 ## Cornhole physics (what "3D" means here)
 
 Regulation sizes: 2×4 ft board, top 4" high at the front and 12" at the back, 6" hole centred 9" from the top, front edge 27 ft from the foul line, 6"×6" bags. Each bag is simulated as a soft cushion (a 4×4 grid of linked particles), so it can:
@@ -312,14 +268,12 @@ The host computer runs the physics on a background thread and sends every phone 
 - `games/khamsa.js`, `public/games/khamsa.js`: Khamsa's rules, teams and computer players; the board, hand and TV view
 - `games/shilla.js`, `games/shilla-mind.js`, `games/card-hands.js`, `public/games/shilla.js`: Shilla's rules, twists and helpers; how its computer divers judge a hand; which hand beats which; the screen
 - `games/jibna.js`, `games/jibna-board.js`, `games/jibna-mind.js`, `public/games/jibna.js`: Jibna's rules; the four places and what they're worth; how its computer players plan a turn; the screen
-- `games/golf.js`, `games/golf-course.js`, `public/games/golf.js`: golf rules and multiplayer, the course generator and shot physics, the phone screen (HUD, input, the map view)
-- `public/games/golf3d.js`, `public/games/golf-paint.js`: the 3D view (ground shape, scenery, camera) and the painted course texture it and the mini-map use
 - `public/screen-lobby.js`: the shared big-screen lobby (QR code, room code, player slots)
 - `chat.js`, `public/chat.js`: the chat: who may write, how much and how fast; the panel and the bubbles
 - `games/kithba-store.js`, `admin.js`, `public/admin.html`: your questions, the admin API and page
 - `public/vendor/qrcode.js`: QR code generator (Kazuhiko Arase, MIT) for the big-screen lobby
 - `data/` (created on first run): your questions, what's been played, and the admin PIN — back this folder up if you care about your questions
-- `test/`: `npm test` (Node 22+) runs 197 rule, physics, AI, admin, chat and multiplayer tests
+- `test/`: `npm test` (Node 22+) runs 172 rule, physics, AI, admin, chat and multiplayer tests
 
 ## Adding a game
 
@@ -332,7 +286,6 @@ Write `games/yourgame.js` exporting `meta` and `create(room)` returning `{ seats
 - Khamsa computer players build, block and save their Jacks for when they matter, but they don't plan ahead or guess what you're holding.
 - Shilla's computer divers only know their own cards and what everyone can see. A crew of four of them gets about three dives in four right, a crew of six about three in five, so bigger crews are harder.
 - Jibna's computer players plan one turn at a time; they don't try to get in your way.
-- Risk computer players are solid but not expert: they focus a continent, attack with an advantage, and fortify their borders. Steam's extra modes (capitals, fog of war, blizzards, turn timers) aren't included yet.
 - Kithba is English with Bahraini touches; the question text isn't translated to Arabic yet.
 - Trusted networks only: no accounts or encryption. Don't expose it to the internet.
 - Guest, office or hotel Wi-Fi often blocks phone-to-laptop traffic. Use home Wi-Fi or a phone hotspot.

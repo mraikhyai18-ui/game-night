@@ -19,7 +19,6 @@ const GAMES = {
   pong: require('./games/pong'),
   battleship: require('./games/battleship'),
   cornhole: require('./games/cornhole'),
-  risk: require('./games/risk'),
   khamsa: require('./games/khamsa'),
   shilla: require('./games/shilla'),
   jibna: require('./games/jibna'),
@@ -27,7 +26,6 @@ const GAMES = {
   nukta: require('./games/nukta'),
   connect4: require('./games/connect4'),
   quickdraw: require('./games/quickdraw'),
-  golf: require('./games/golf'),
 };
 
 const PUBLIC_DIR = path.join(__dirname, 'public');

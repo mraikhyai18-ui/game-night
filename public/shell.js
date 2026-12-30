@@ -418,7 +418,7 @@ window.GN = (() => {
     const key = JSON.stringify([list.map((m) => m.id), host]);
     if (asked !== 'away' || $('ask').dataset.key !== key) {
       ask(`<h2>💤 Away</h2><ul>${list.map((m) => `<li><span><b>${esc(m.name)}</b><small data-why="${m.id}"></small></span>${host ? `<button class="btn" data-out="${m.id}">Take out</button>` : ''}</li>`).join('')}</ul>
-        <p>They get their seat${view && view.phase !== 'lobby' && view.phase !== 'waiting' ? ' and score' : ''} back as soon as they open the game again.${['risk', 'khamsa'].includes(currentType) ? ' If it\'s their turn, the computer plays it after 30 seconds.' : ['shilla', 'jibna'].includes(currentType) ? ' Once everyone else is done, the computer plays for them after 30 seconds.' : ''}</p>
+        <p>They get their seat${view && view.phase !== 'lobby' && view.phase !== 'waiting' ? ' and score' : ''} back as soon as they open the game again.${currentType === 'khamsa' ? ' If it\'s their turn, the computer plays it after 30 seconds.' : ['shilla', 'jibna'].includes(currentType) ? ' Once everyone else is done, the computer plays for them after 30 seconds.' : ''}</p>
         <button class="btn block" data-a="">OK</button>`, closeAsk, 'away');
       $('ask').dataset.key = key;
     }
@@ -612,7 +612,6 @@ window.GN = (() => {
   }
   $('tvStart').onclick = () => openScreen('kithba');
   $('tvStartNk').onclick = () => openScreen('nukta');
-  $('tvStartGolf').onclick = () => openScreen('golf');
   $('jhPlay').onclick = () => $('joinBtn').click();
   $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('joinHero').classList.contains('hidden')) $('joinBtn').click(); });
 
@@ -698,7 +697,8 @@ window.GN = (() => {
     if (preset && !isTvPage && s && s.code === preset.toUpperCase()) { connect(() => rawSend({ t: 'rejoin', key: s.key, code: s.code })); return; }
     // big-screen mode: ?room=CODE&tv=1 joins as a watch-only display
     const params = new URLSearchParams(location.search);
-    const sg = params.get('screen');
+    const wanted = params.get('screen'), sg = games.some((g) => g.id === wanted && g.tv) ? wanted : null; // null: an old bookmark for a game that isn't here any more
+    if (wanted && !sg) toast('That game isn\'t in the app any more');
     if (preset && params.get('tv') === '1') {
       document.body.classList.add('tv');
       if (sg) { screenGame = sg; screenFallback = true; }
