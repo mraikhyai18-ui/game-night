@@ -2184,3 +2184,343 @@ test('away: the two-player games stand still only when it is the away player\'s 
   const pg = fakeRoom(2, 2), p = require('../games/pong').create(pg, {}); p.seatsChanged();
   assert.equal(p.stuck(), false); off(pg.members[1], 0.1, false); assert.equal(p.stuck(), true, 'table tennis needs both, all the time');
 });
+
+// ---------------- Shilla (one crew, a rope, and who has the better hand) ----------------
+const shilla = require('../games/shilla');
+const SH = shilla._test;
+const hands = require('../games/card-hands');
+// 'K♠' style names, so a test says what it means: h(eart) s(pade) d(iamond) c(lub)
+const C = (...names) => names.map((n) => (n === 'J*' ? hands.JACK : 'hsdc'.indexOf(n.slice(-1)) * 13 + hands.RANKS.indexOf(n.slice(0, -1))));
+
+test('shilla: the ranking of hands is right for every one of the 2,598,960 fives, and for more cards', () => {
+  const n = new Array(9).fill(0), levels = new Set();
+  for (let a = 0; a < 48; a++) for (let b = a + 1; b < 49; b++) for (let c = b + 1; c < 50; c++) for (let d = c + 1; d < 51; d++) for (let e = d + 1; e < 52; e++) { const v = hands.value([a, b, c, d, e]); n[hands.kindOf(v)]++; levels.add(v); }
+  assert.deepEqual(n, [1302540, 1098240, 123552, 54912, 10200, 5108, 3744, 624, 40]); assert.equal(levels.size, 7462);
+  const name = (...x) => hands.best(C(...x)).name;
+  assert.equal(name('Kh', '7s'), 'King high'); assert.equal(name('7h', '7s'), 'Pair of 7s');
+  assert.equal(name('Ah', '2s', '3d', '4c', '5h', 'Kd', 'Ks'), 'Straight up to the 5'); assert.equal(name('10h', 'Jh', 'Qh', 'Kh', 'Ah', 'As', 'Ad'), 'Royal flush');
+  assert.equal(name('Kh', 'Ks', 'Kd', '4c', '4h', 'Ad', '2s'), 'Full house: Kings and 4s'); assert.equal(name('9h', '9s', 'Kd', 'Kc', 'Qh', 'Qd', '2s'), 'Two pairs: Kings and Queens');
+  const better = (a, b) => assert.ok(hands.value(C(...a)) > hands.value(C(...b)), `${a} beats ${b}`), level = (a, b) => assert.equal(hands.value(C(...a)), hands.value(C(...b)));
+  better(['2h', '5h', '7h', '9h', 'Jh'], ['10h', 'Js', 'Qd', 'Kc', 'Ah']); better(['8h', '8s', 'Ad', '3c', '2h'], ['8d', '8c', 'Kd', 'Qc', 'Jh']); better(['6h', '7s', '8d', '9c', '10h'], ['Ah', '2s', '3d', '4c', '5h']);
+  level(['Ah', 'Ks', '9d', '9c', '4h', '3d', '2s'], ['Ad', 'Kc', '9d', '9c', '4h', '2h', '3s']); // only the best five count
+  assert.equal(name('Jh', 'J*', '4d', '5c', '9s'), 'Pair of Jacks'); assert.notEqual(hands.best(C('2h', '3h', '4h', '9h', 'J*')).kind, 5); // the spare Jack has no suit
+  assert.deepEqual(hands.best(C('Jh', 'Js', 'Jd', 'Jc', 'J*', '9h', '7h')).five.length, 5);
+});
+
+// n divers (the ones in `bots` are computers), in the first round of the first dive unless lobby is set
+function shillaRoom(n, { level = 'easy', bots = [], seed = 5, lobby = false, pace = 0 } = {}) {
+  const room = fakeRoom(n, shilla.meta.max);
+  room.members.forEach((m, i) => { m.awayFor = 0; if (bots.includes(i)) { m.bot = true; m.name = '🤖 ' + m.name; } });
+  room.settings = { level };
+  const g = shilla.create(room, { rng: seeded(seed), pace });
+  g.seatsChanged();
+  if (!lobby) g.message(room.members[0], { a: 'start' });
+  const go = (i, a, more = {}) => g.message(room.members[i], { a, ...more });
+  return { room, g, m: room.members, go, p: (i) => g.players[i] };
+}
+// give everybody exact cards, and put exact ones on the table
+function shillaDeal(g, table, ...own) { g.table = C(...table); own.forEach((x, i) => { g.players[i].cards = C(...x); }); g.board = g.table.slice(0, g.board.length); g.weigh(); }
+const shillaPlaces = (go, list) => list.forEach((place, i) => place && go(i, 'take', { place }));
+const shillaRound = (go, list) => { shillaPlaces(go, list); list.forEach((_, i) => go(i, 'ok')); };
+const shillaShow = (g) => { for (let k = 0; k < 40 && g.phase === 'show'; k++) g.tick(1 / 60); };
+const lastToast = (room) => (room.toasts.at(-1) || [])[1];
+
+test('shilla: four rounds of taking places, from the boat or from each other, and everyone has to be happy', () => {
+  const { g, go, p, room } = shillaRoom(3);
+  assert.equal(g.phase, 'round'); assert.deepEqual([g.round, g.board.length, p(0).cards.length], [0, 0, 2]);
+  assert.equal(new Set([...g.table, ...g.list().flatMap((x) => x.cards), ...g.deck]).size, 52);
+  go(0, 'take', { place: 2 }); go(1, 'take', { place: 2 });
+  assert.deepEqual([p(0).places[0], p(1).places[0]], [0, 2], 'taken from the first, who has to pick again');
+  go(0, 'ok'); assert.equal(p(0).ok, false, 'not before everybody has a place');
+  for (const place of [0, 4, -1, 1.5, 'x', undefined]) go(0, 'take', { place });
+  assert.equal(p(0).places[0], 0); assert.match(lastToast(room), /no such place/);
+  go(0, 'take', { place: 3 }); go(0, 'take', { place: 3 }); assert.equal(p(0).places[0], 0, 'tapping your own place steps back');
+  go(0, 'take', { place: 3 }); go(2, 'take', { place: 1 }); go(0, 'ok'); go(1, 'ok'); assert.equal(g.round, 0);
+  go(2, 'take', { place: 3 }); assert.deepEqual(g.list().map((x) => x.ok), [false, false, false], 'any change and everyone is asked again');
+  go(0, 'take', { place: 1 }); for (const i of [0, 1]) go(i, 'ok'); assert.equal(g.round, 0); go(2, 'ok');
+  assert.deepEqual([g.round, g.board.length], [1, 3]); assert.deepEqual(p(0).places, [1, 0, 0, 0]);
+  shillaRound(go, [1, 2, 3]); assert.deepEqual([g.round, g.board.length], [2, 4]);
+  shillaRound(go, [1, 2, 3]); assert.deepEqual([g.round, g.board.length], [3, 5]);
+  shillaRound(go, [1, 2, 3]); assert.equal(g.phase, 'show'); go(0, 'take', { place: 2 }); assert.equal(p(0).places[3], 1, 'too late now');
+});
+
+test('shilla: right order finds a pearl, wrong order meets a shark, exact ties may go either way; three of either ends it', () => {
+  const { g, go } = shillaRoom(4);
+  const play = (table, own, places) => { shillaDeal(g, table, ...own); for (let r = 0; r < 4; r++) shillaRound(go, places); assert.equal(g.phase, 'show'); shillaShow(g); };
+  const T = ['2h', '7s', '9d', 'Jc', '4h'];
+  play(T, [['Ah', 'As'], ['3c', '5d'], ['9h', '9s'], ['Jh', '2c']], [2, 1, 4, 3]); // 5... Jack high? pair of Aces < two pairs < three 9s
+  assert.deepEqual([g.phase, g.pearls, g.sharks, g.trouble], ['result', 1, 0, null]);
+  for (let i = 0; i < 4; i++) go(i, 'ok'); assert.equal(g.dive, 2); assert.equal(g.phase, 'round'); assert.deepEqual(g.players[0].places, [0, 0, 0, 0]);
+  play(T, [['Ah', 'As'], ['3c', '5d'], ['9h', '9s'], ['Jh', '2c']], [3, 1, 4, 2]); // the Aces are deeper than two pairs
+  assert.deepEqual([g.pearls, g.sharks], [1, 1]); assert.deepEqual(g.trouble, { high: 3, low: 0 });
+  for (let i = 0; i < 4; i++) go(i, 'ok');
+  const board = ['Ah', 'Ks', 'Qd', 'Jc', '10h']; // the table makes everybody's hand
+  play(board, [['2h', '3s'], ['4c', '5d'], ['9h', '9s'], ['8h', '2c']], [4, 2, 1, 3]); assert.equal(g.pearls, 2);
+  for (let i = 0; i < 4; i++) go(i, 'ok');
+  play(board, [['2h', '3s'], ['4c', '5d'], ['9h', '9s'], ['Ac', 'As']], [4, 2, 1, 3]); assert.equal(g.phase, 'over'); assert.equal(g.pearls, 3);
+  const v = g.view(null); assert.equal(v.won, true); assert.equal(v.good, true); assert.equal(v.hand, undefined);
+  go(1, 'start'); assert.equal(g.phase, 'over'); go(0, 'start'); assert.deepEqual([g.phase, g.pearls, g.dive], ['round', 0, 1]);
+  for (let k = 0; k < 3; k++) { play(T, [['Ah', 'As'], ['3c', '5d'], ['9h', '9s'], ['Jh', '2c']], [1, 2, 3, 4]); if (g.phase === 'result') for (let i = 0; i < 4; i++) go(i, 'ok'); }
+  assert.deepEqual([g.phase, g.sharks, g.view(null).won], ['over', 3, false]);
+});
+
+test('shilla: twists', () => {
+  const set = (twist, n = 3) => { const r = shillaRoom(n, { level: 'normal', seed: 11 }); const deal = r.g.drawTwist; r.g.drawTwist = () => twist; r.g.log = [true]; r.g.dive = 1; r.g.rules = SH.LEVELS.normal; r.g.deal(); r.g.drawTwist = deal; assert.deepEqual(r.g.twists, [twist]); return r; };
+  const all = [1, 2, 3];
+  let r = set('straight'); assert.deepEqual([r.g.round, r.g.board.length], [1, 3]); assert.deepEqual(r.g.view(r.m[0]).skip, [0]);
+  r = set('breath'); shillaRound(r.go, all); shillaRound(r.go, all); assert.deepEqual([r.g.round, r.g.board.length], [3, 5]);
+  r = set('fog'); shillaRound(r.go, all); assert.deepEqual(r.g.view(r.m[0]).players[1].places, [0, 0, 0, 0]); assert.deepEqual(r.g.players[1].places, [2, 0, 0, 0]);
+  r = set('anchor'); r.go(0, 'take', { place: 1 }); r.go(1, 'take', { place: 1 }); assert.match(lastToast(r.room), /can't be moved/); r.go(0, 'take', { place: 2 }); assert.match(lastToast(r.room), /final/); assert.equal(r.p(0).places[0], 1); assert.deepEqual(r.g.view(r.m[0]).fixed, [1]);
+  for (let k = 0; k < 3; k++) shillaRound(r.go, k ? all : [0, 2, 3]); r.go(0, 'take', { place: 1 }); r.go(1, 'take', { place: 1 }); assert.equal(r.p(1).places[3], 1, 'not in the last round');
+  r = set('knot'); r.go(0, 'take', { place: 3 }); r.go(1, 'take', { place: 3 }); assert.equal(r.p(0).places[0], 3);
+  for (const [twist, table, who] of [['waves', ['Kh', '2s', '3d', '4c', '5c'], 0], ['waves', ['9h', '2s', '3d', 'Kc', 'Qc'], -1], ['calm', ['9h', '2s', '3d', 'Kc', 'Qc'], 2], ['calm', ['Kh', '2s', '3d', '4c', '5c'], -1]]) {
+    r = set(twist); r.g.table = C(...table); r.g.deck = r.g.deck.filter((c) => !r.g.table.includes(c)); const before = r.g.list().map((x) => x.cards.join()); shillaRound(r.go, all);
+    assert.deepEqual(r.g.list().map((x, i) => x.cards.join() !== before[i]), [0, 1, 2].map((i) => i === who), twist); if (who >= 0) assert.equal(r.g.last.seat, who);
+  }
+  r = set('three'); assert.ok(r.g.list().every((x) => x.cards.length === 3)); assert.equal(r.g.view(r.m[0]).hand.length, 3);
+  r = set('air'); assert.equal(r.g.view(r.m[0]).air, SH.AIR); r.go(0, 'take', { place: 3 }); run(r.g, SH.AIR + 0.2, 1 / 20); assert.equal(r.g.round, 1); assert.equal(r.p(0).places[0], 3); assert.deepEqual(r.g.list().map((x) => x.places[0]).sort(), [1, 2, 3]);
+  // the guesses
+  for (const [twist, right, wrong] of [['card', hands.RANKS.indexOf('Q'), hands.RANKS.indexOf('K')], ['hand', hands.KINDS.indexOf('Pair'), hands.KINDS.indexOf('Two pairs')]]) for (const answer of [right, wrong]) {
+    r = set(twist); shillaDeal(r.g, ['2h', '7s', '9d', 'Jc', '4h'], ['3c', '5d'], ['As', '6d'], ['Qh', 'Qs']); r.g.board = []; for (let k = 0; k < 4; k++) shillaRound(r.go, all); shillaShow(r.g);
+    assert.equal(r.g.phase, 'guess'); assert.equal(r.g.shown, 2); assert.equal(r.g.view(r.m[0]).players[2].cards, undefined, 'the deepest cards are still hidden');
+    r.go(2, 'guess', { v: right }); r.go(0, 'guess', { v: 99 }); r.go(0, 'guess', { v: answer }); r.go(1, 'guess', { v: answer === 3 ? 4 : 3 }); assert.equal(r.g.phase, 'guess', 'they have to agree'); r.go(1, 'guess', { v: answer });
+    assert.equal(r.g.phase, 'show'); shillaShow(r.g); assert.equal(r.g.phase, 'result'); assert.deepEqual([r.g.pearls, r.g.guess.right, r.g.trouble], [answer === right ? 1 : 0, answer === right, null], twist);
+  }
+});
+
+test('shilla: helpers, used once everybody agrees', () => {
+  const set = (id, n = 3, bots = []) => { const r = shillaRoom(n, { level: 'normal', seed: 21, bots }); r.g.log = [false]; r.g.helperPile = [id, ...Object.keys(SH.HELPERS).filter((x) => x !== id)]; r.g.deal(); assert.equal(r.g.helper.id, id); return r; };
+  const agree = (r) => { r.go(1, 'agree', { yes: true }); assert.equal(r.g.helper.used, false); r.go(2, 'agree', { yes: true }); assert.equal(r.g.helper.used, true); };
+  let r = set('whisper'); const [secret] = r.p(0).cards;
+  r.go(0, 'use', { card: 51 - 60, to: 1 }); r.go(0, 'use', { card: secret, to: 0 }); assert.equal(r.g.offer, null);
+  r.go(0, 'use', { card: secret, to: 1 }); r.go(2, 'agree', { yes: false }); assert.equal(r.g.offer, null, 'someone would rather wait');
+  r.go(0, 'use', { card: secret, to: 1 }); assert.ok(!JSON.stringify(r.g.view(r.m[1]).helper).includes(`"card":`)); agree(r);
+  assert.deepEqual(r.g.view(r.m[1]).sees, [{ seat: 0, card: secret }]); assert.deepEqual(r.g.view(r.m[2]).sees, []); r.go(0, 'use', { card: secret, to: 2 }); assert.match(lastToast(r.room), /no helper/);
+  r = set('shout'); shillaDeal(r.g, ['2h', '7s', '9d', 'Jc', '4h'], ['7c', '7d'], ['As', '6d'], ['Qh', '3s']); r.go(0, 'use'); agree(r); assert.deepEqual(r.g.list().map((x) => x.note), ['Pair', '', '']);
+  r = set('pictures'); shillaDeal(r.g, ['2h', '7s', '9d', 'Jc', '4h'], ['Kc', 'Jd'], ['As', '6d'], ['Qh', '3s']); r.go(0, 'use'); agree(r); assert.deepEqual(r.g.list().map((x) => x.note), ['2 pictures', 'No pictures', '1 picture']);
+  r = set('sum'); shillaDeal(r.g, ['2h', '7s', '9d', 'Jc', '4h'], ['Kc', 'Jd'], ['As', '6d'], ['10h', '3s']); r.go(0, 'use'); agree(r); assert.deepEqual(r.g.list().map((x) => x.note), ['Adds up to 20', 'Adds up to 17', 'Adds up to 13']);
+  r = set('ask'); shillaDeal(r.g, ['2h', '7s', '9d', 'Jc', '4h'], ['Kc', 'Kd'], ['As', '6d'], ['10h', '3s']); r.go(0, 'use', { rank: 13 }); assert.equal(r.g.offer, null); r.go(0, 'use', { rank: 11 }); agree(r); assert.equal(r.p(0).note, '2 Kings');
+  r = set('fresh'); shillaPlaces(r.go, [1, 2, 3]); r.go(0, 'use'); agree(r); assert.equal(r.p(0).cards.length, 3); for (let i = 0; i < 3; i++) r.go(i, 'ok'); assert.equal(r.g.round, 0, 'not before a card has gone'); r.go(1, 'drop', { card: r.p(1).cards[0] }); assert.equal(r.p(1).cards.length, 2); const keep = r.p(0).cards.slice(1); r.go(0, 'drop', { card: r.p(0).cards[0] }); assert.deepEqual(r.p(0).cards, keep); assert.equal(r.g.step, null);
+  r = set('jack'); const [out, stay] = r.p(0).cards; r.go(0, 'use', { card: out }); agree(r); assert.deepEqual(r.p(0).cards, [hands.JACK, stay]);
+  r = set('pass'); const had = r.g.list().map((x) => [...x.cards]); r.go(0, 'use'); agree(r); r.go(0, 'take', { place: 1 }); assert.equal(r.p(0).places[0], 0); for (let i = 0; i < 3; i++) r.go(i, 'pass', { card: had[i][1] });
+  assert.deepEqual(r.g.list().map((x) => x.cards), [[had[0][0], had[2][1]], [had[1][0], had[0][1]], [had[2][0], had[1][1]]]); assert.deepEqual(r.p(0).sees, [{ seat: 1, card: had[0][1] }]);
+  r = set('mix'); assert.equal(r.g.phase, 'look'); const old = r.g.list().map((x) => x.cards), pool = old.flat().sort((a, b) => a - b); assert.deepEqual(r.g.view(r.m[0]).hand, old[0]); for (let i = 0; i < 3; i++) r.go(i, 'ok'); assert.equal(r.g.phase, 'round'); assert.deepEqual(r.g.list().flatMap((x) => x.cards).sort((a, b) => a - b), pool); assert.deepEqual(r.g.view(r.m[1]).had, old[1]);
+  // the lucky charm wins a tie against the same kind of hand, whichever is higher
+  for (const [places, good] of [[[3, 1, 2], true], [[2, 1, 3], false]]) { r = set('charm'); shillaDeal(r.g, ['2h', '7s', '9d', 'Jc', '4h'], ['3c', '3d'], ['As', '6d'], ['Ah', 'Ac']); r.g.board = []; r.go(0, 'use'); agree(r); for (let k = 0; k < 4; k++) shillaRound(r.go, places); shillaShow(r.g); assert.equal(r.g.log.at(-1), good); }
+  // computers always agree, and someone who's away isn't asked
+  r = set('shout', 3, [2]); r.go(0, 'use'); assert.equal(r.g.helper.used, false); r.m[1].awayFor = 3; r.g.tick(1 / 60); assert.equal(r.g.helper.used, true);
+});
+
+test('shilla: levels decide on twists and helpers, and which twists go together', () => {
+  const next = (g, good) => { g.log.push(good); g.deal(); return [g.twists.length, !!g.helper]; };
+  let { g } = shillaRoom(3); assert.deepEqual([next(g, true), next(g, false)], [[0, false], [0, false]]); assert.equal(g.rules.sharks, 3);
+  ({ g } = shillaRoom(3, { level: 'normal' })); assert.deepEqual([g.twists.length, !!g.helper], [0, false]); assert.deepEqual([next(g, true), next(g, false)], [[1, false], [0, true]]);
+  ({ g } = shillaRoom(3, { level: 'hard' })); const [stays] = g.twists; assert.deepEqual(next(g, true), [2, false]); assert.deepEqual(next(g, false), [1, true]); assert.equal(g.twists[0], stays); assert.deepEqual(g.view(null).stay, [stays]);
+  ({ g } = shillaRoom(3, { level: 'expert' })); assert.equal(g.rules.sharks, 2); const seen = new Set();
+  for (let k = 0; k < 60; k++) { const [a, b] = g.twists; assert.notEqual(a, b); assert.ok(!SH.CLASH.some((c) => c.includes(a) && c.includes(b)), `${a} ${b}`); seen.add(a); assert.deepEqual(next(g, k % 2 === 0), [2, false]); assert.equal(g.twists[0], b, 'the older one goes'); }
+  assert.equal(seen.size, Object.keys(SH.TWISTS).length);
+});
+
+test('shilla: you only ever see your own cards, and nobody sees what is still to come', () => {
+  const { g, m, go } = shillaRoom(4, { bots: [3] }); const watcher = { id: 50, seat: -1 }, tv = { id: 51, seat: -1, watchOnly: true };
+  const look = (c, mine) => { const s = JSON.stringify(g.view(c)), hidden = [...g.list().filter((x) => x.seat !== mine).flatMap((x) => x.cards), ...g.table.slice(g.board.length)]; const v = g.view(c); const all = [...(v.hand || []), ...v.board, ...(v.five || []), ...v.players.flatMap((p) => p.cards || [])]; assert.ok(hidden.every((x) => !all.includes(x)), s); assert.ok(!/"(table|deck|mind|wait|grabs)"/.test(s)); };
+  for (let r = 0; r < 4; r++) { for (const c of [...m.slice(0, 3), watcher, tv]) look(c, c.seat); assert.equal(g.view(tv).hand, undefined); [1, 2, 3].forEach((p, i) => go(i, 'take', { place: p })); g.players[3].places[r] = 4; g.players[3].ok = true; for (let i = 0; i < 3; i++) go(i, 'ok'); }
+  assert.equal(g.phase, 'show'); g.tick(1 / 60); g.tick(1 / 60); const v = g.view(tv); assert.equal(v.players.filter((p) => p.cards).length, g.shown); assert.ok(g.shown < 4);
+});
+
+test('shilla: computer divers go by their own cards and what everybody can see, never by hidden cards', () => {
+  for (let seed = 1; seed < 8; seed++) {
+    const wishes = [0, 1].map((other) => { const { g, m, go } = shillaRoom(4, { bots: [1, 2, 3], seed }); void m; go(0, 'take', { place: 3 }); while (!g.mind.ready) g.mind.work(20); const rest = g.deck.splice(0, 4); // the same diver, with different cards in the others' hands
+      if (other) { for (const s of [0, 2]) g.players[s].cards = rest.splice(0, 2); g.deck.reverse(); g.table = [...g.board, ...g.deck.slice(0, 5 - g.board.length)]; } return g.wish(g.players[1]); });
+    assert.equal(wishes[0], wishes[1]);
+  }
+  // and they play whole games on every level, in every size of crew, without getting stuck
+  for (const level of ['easy', 'normal', 'hard', 'expert']) for (const n of [3, 5, 8]) { const { g } = shillaRoom(n, { level, seed: 40 + n, bots: [...Array(n).keys()].slice(1) }); g.isAI = () => true; let k = 0; while (g.phase !== 'over' && k++ < 60000) g.tick(1 / 60); assert.equal(g.phase, 'over', `${level} ${n}: ${g.phase} ${g.twists} ${JSON.stringify(g.step)}`); assert.ok(g.pearls === 3 || g.sharks === g.rules.sharks); }
+});
+
+test('shilla: people who leave are played by the computer until the dive is over; newcomers join the next one', () => {
+  const { g, room, m, go } = shillaRoom(4); go(0, 'take', { place: 1 }); go(1, 'take', { place: 2 }); go(2, 'take', { place: 3 });
+  const cards = g.players[3].cards; room.seats[3] = null; g.seatsChanged(); assert.match(g.view(m[0]).players[3].name, /\(AI\)/); run(g, 1); assert.ok(g.players[3].places[0]); assert.equal(g.players[3].cards, cards);
+  room.seats[5] = { id: 9, name: 'Late', seat: 5, awayFor: 0 }; room.members.push(room.seats[5]); g.seatsChanged(); assert.equal(g.view(room.seats[5]).hand, undefined, 'watches this dive');
+  for (let k = 0; k < 60 && g.phase === 'round'; k++) { for (let i = 0; i < 3; i++) if (!g.players[i].places[g.round]) go(i, 'take', { place: [1, 2, 3, 4].find((n) => !g.holder(n)) }); run(g, 0.3); for (let i = 0; i < 3; i++) go(i, 'ok'); run(g, 0.1); } shillaShow(g); run(g, 1);
+  assert.equal(g.phase, 'result'); for (let i = 0; i < 3; i++) go(i, 'ok'); run(g, 0.1); assert.equal(g.dive, 2); assert.deepEqual(Object.keys(g.players), ['0', '1', '2', '5']); assert.equal(g.view(room.seats[5]).hand.length, 2);
+  // two left: the computer stands in, so there are always three
+  for (const s of [2, 5]) room.seats[s] = null; g.seatsChanged(); g.log.push(true); g.deal(); assert.equal(g.list().length, 3); assert.equal(g.isAI(g.list()[2].seat), true);
+  room.seats[0] = null; room.seats[1] = null; g.seatsChanged(); assert.equal(g.phase, 'lobby');
+});
+
+test('shilla: away — once everyone here is done the computer covers after 30 seconds; the host can carry on without a sleeper', () => {
+  const { g, m, go } = shillaRoom(3); m[2].awayFor = 0.1; go(0, 'take', { place: 1 }); run(g, 40); assert.equal(g.players[2].places[0], 0, 'somebody who is here is still choosing'); go(1, 'take', { place: 2 }); run(g, 29); assert.equal(g.players[2].places[0], 0); run(g, 1.5); assert.equal(g.players[2].places[0], 3);
+  go(0, 'ok'); go(1, 'ok'); run(g, 0.2); assert.equal(g.round, 1, 'no second wait in the same absence'); m[2].awayFor = 0; m[2].covered = false;
+  go(0, 'take', { place: 1 }); go(1, 'take', { place: 2 }); go(0, 'go'); assert.equal(g.round, 1); run(g, SH.IDLE + 1, 1 / 20); assert.equal(g.view(m[0]).idle, true); go(1, 'go'); assert.equal(g.players[2].places[1], 0, 'only the host'); go(0, 'go'); assert.deepEqual([g.players[2].places[1], g.players[2].ok, g.round], [3, true, 1]); go(0, 'ok'); go(1, 'ok'); assert.equal(g.round, 2);
+  go(0, 'take', { place: 1 }); run(g, SH.IDLE + 1, 1 / 20); go(0, 'go'); assert.ok(g.players[1].ok && g.players[2].ok, 'two sleepers, one tap'); go(0, 'ok'); assert.equal(g.round, 3);
+  run(g, 60, 1 / 10); assert.equal(g.round, 3, 'nobody who is here is ever played for without the host asking');
+});
+
+// ---------------- Jibna ----------------
+const jibna = require('../games/jibna');
+const JB = require('../games/jibna-board');
+const { plan: jbPlan } = require('../games/jibna-mind');
+
+// n cheesemakers (the ones in `bots` are computers), in the first turn unless lobby is set
+function jibnaRoom(n, { length = 'full', bots = [], seed = 5, lobby = false, pace = 0 } = {}) {
+  const room = fakeRoom(n, jibna.meta.max);
+  room.members.forEach((m, i) => { m.awayFor = 0; if (bots.includes(i)) { m.bot = true; m.name = '🤖 ' + m.name; } });
+  room.settings = { length };
+  const g = jibna.create(room, { rng: seeded(seed), pace });
+  g.seatsChanged();
+  if (!lobby) g.message(room.members[0], { a: 'start' });
+  const go = (i, a, more = {}) => g.message(room.members[i], { a, ...more });
+  return { room, g, m: room.members, go, p: (i) => g.players[i] };
+}
+const jbHere = (g, i, f = () => true) => g.board.spaces.filter((s) => s.place === g.placeOf(g.players[i]) && g.cheese[s.id] === undefined && f(s)); // free spaces in front of somebody
+const jbAll = (g, go) => g.list().forEach((p) => go(p.seat, 'done')); // everybody's done: the table turns
+const jbUntil = (g, go, i, place) => { for (let k = 0; k < 4 && g.placeOf(g.players[i]) !== place; k++) jbAll(g, go); assert.equal(g.placeOf(g.players[i]), place); };
+
+test('jibna: the table is fair and complete, whatever the number of players', () => {
+  for (const [n, spaces, fruit] of [[2, 12, 3], [3, 16, 4], [4, 20, 5]]) for (let seed = 1; seed < 150; seed++) {
+    const b = JB.makeBoard(n, seeded(seed * 77), seed % 2 === 0), of = (place) => b.spaces.filter((s) => s.place === place);
+    b.spaces.forEach((s, i) => assert.equal(s.id, i));
+    for (const place of JB.PLACES) {
+      const all = of(place); assert.equal(all.length, spaces); assert.equal(all.filter((s) => s.fruit).length, fruit);
+      for (const t of [0, 1, 2]) assert.ok(Math.abs(all.filter((s) => s.type === t).length - spaces / 3) < 1, 'as much of every kind of cheese');
+      for (const age of [1, 2, 3]) { const k = all.filter((s) => s.age === age); assert.ok(k.length > 0 && Math.max(...[0, 1, 2].map((t) => k.filter((s) => s.type === t).length)) <= Math.ceil(k.length / 3)); }
+      assert.ok([1, 2].every((f) => all.some((s) => s.fruit === f)), 'dates and figs');
+    }
+    assert.deepEqual(b.stalls.map((s) => (s.gift ? 'gift' : s.points || 0)).sort(), [0, 0, 0, 3, 3, 'gift', 'gift']); b.stalls.forEach((s, i) => assert.ok(of('souq').some((x) => x.stall === i && x.age === s.age) && of('souq').every((x) => x.stall !== i || x.age === s.age)));
+    for (let t = 0; t < spaces / 2; t++) assert.equal(of('cafe').filter((s) => s.table === t).length, 2);
+    for (const s of of('kashta')) assert.equal(s.age, 1 + b.baskets.filter((x) => Math.abs(x.r - s.r) + Math.abs(x.c - s.c) === 1).length, 'older cheese starts next to more baskets');
+    assert.equal(of('kashta').length + b.baskets.length, b.rows * b.cols);
+    for (const s of of('towns')) assert.equal(s.touch.length, s.age); assert.equal(b.towns.length, 6); b.towns.forEach((t, i) => { assert.ok(t.points >= 3 && t.points <= 9); assert.ok(of('towns').filter((s) => s.touch.includes(i)).length >= 2); });
+    assert.deepEqual(Object.values(b.gives).sort(), [...JB.GOODS].sort());
+  }
+});
+
+test('jibna: everybody starts at another place, with another dairy and other goods; the host starts, with at least two', () => {
+  const one = jibnaRoom(1); assert.equal(one.g.phase, 'lobby'); assert.match(lastToast(one.room), /at least 2/);
+  const l = jibnaRoom(3, { lobby: true }); l.go(1, 'start'); assert.equal(l.g.phase, 'lobby', 'only the host'); assert.deepEqual(l.g.view(l.m[0]), { phase: 'lobby' });
+  for (let seed = 1; seed < 30; seed++) for (const n of [2, 3, 4]) {
+    const { g, p } = jibnaRoom(n, { seed }), ps = g.list(), places = ps.map((x) => JB.PLACES.indexOf(g.placeOf(x)));
+    assert.equal(new Set(places).size, n); if (n === 2) assert.equal(Math.abs(places[0] - places[1]), 2, 'opposite each other');
+    assert.equal(new Set(ps.map((x) => x.dairy)).size, n); assert.equal(new Set(ps.map((x) => x.color)).size, n);
+    for (const x of ps) { const at = JB.PLACES.indexOf(g.placeOf(x)), want = { milk: 0, fruit: 0, bricks: 0, orders: 0 }; want[g.board.gives[JB.PLACES[(at + 3) % 4]]] += 2; want[g.board.gives[JB.PLACES[(at + 2) % 4]]] += 1; assert.deepEqual({ ...x.goods, orders: x.orders.length }, want); assert.equal(x.left, 15); }
+    assert.equal(g.turn, 0); assert.equal(p(0).fin, false);
+  }
+  assert.equal(jibnaRoom(2, { length: 'short' }).p(0).left, 10);
+});
+
+test('jibna: a turn is one cheese and one load of goods; helpers stay as long as it takes, the cheese for good, and then the table turns', () => {
+  const { g, go, p, room } = jibnaRoom(3); const at = g.placeOf(p(0)), good = g.board.gives[at], had = good === 'orders' ? p(0).orders.length : p(0).goods[good];
+  const elsewhere = g.board.spaces.find((s) => s.place !== at); go(0, 'make', { space: elsewhere.id }); assert.match(lastToast(room), /isn't in front of you/); assert.deepEqual(g.cheese, {});
+  p(0).goods.fruit = 0; const s2 = jbHere(g, 0, (s) => s.age === 2 && !s.fruit)[0], dates = jbHere(g, 0, (s) => s.fruit)[0]; go(0, 'make', { space: dates.id }); assert.match(lastToast(room), /needs fruit/);
+  go(0, 'make', { space: s2.id }); assert.equal(g.cheese[s2.id], 0); assert.equal(p(0).left, 14); assert.equal(p(0).helpers[s2.type].until, 2);
+  go(0, 'make', { space: jbHere(g, 0, (s) => s.type !== s2.type && !s.fruit)[0].id }); assert.match(lastToast(room), /One cheese a turn/); assert.equal(p(0).left, 14);
+  go(0, 'fetch', { n: 1, helper: s2.type }); assert.match(lastToast(room), /still away/); const h = (s2.type + 1) % 3, h3 = (s2.type + 2) % 3;
+  go(0, 'fetch', { n: 3, helper: h }); assert.equal(good === 'orders' ? p(0).orders.length : p(0).goods[good], had + 3); assert.deepEqual(g.spots[at][3], { seat: 0, until: 3, helper: h });
+  go(0, 'fetch', { n: 1, helper: h3 }); assert.match(lastToast(room), /once a turn/);
+  assert.equal(g.turn, 0); go(0, 'done'); go(1, 'done'); assert.equal(g.turn, 0, 'still waiting for one'); go(0, 'fetch', { n: 1, helper: h3 }); assert.match(lastToast(room), /You're done/); go(2, 'done');
+  // the next turn: one place on, the helpers still away
+  assert.equal(g.turn, 1); assert.equal(g.placeOf(p(0)), JB.PLACES[(JB.PLACES.indexOf(at) + 1) % 4]); assert.ok(p(0).helpers[s2.type] && p(0).helpers[h] && !p(0).helpers[h3]);
+  const same = jbHere(g, 0, (s) => s.type === s2.type && !s.fruit)[0]; go(0, 'make', { space: same.id }); assert.match(lastToast(room), /cheese helper is back in the next turn/);
+  // whoever has the place after you finds your cheese there, and your helper fetching
+  const next = g.list().find((x) => g.placeOf(x) === at); if (next) { const free = next.helpers.findIndex((x) => !x); go(next.seat, 'make', { space: s2.id }); assert.match(lastToast(room), /cheese there already/); go(next.seat, 'fetch', { n: 3, helper: free }); assert.match(lastToast(room), /Somebody is there/); }
+  jbAll(g, go); assert.equal(p(0).helpers[s2.type], null, 'back after two turns'); assert.ok(p(0).helpers[h]); assert.ok(g.spots[at][3]);
+  jbAll(g, go); assert.equal(p(0).helpers[h], null, 'back after three'); assert.equal(g.spots[at][3], undefined); assert.equal(g.cheese[s2.id], 0, 'the cheese stays'); jbAll(g, go); assert.equal(g.placeOf(p(0)), at, 'round again');
+});
+
+test('jibna: fruit goes with some cheeses, stalls hand out presents, orders deliver themselves, and full vats are extra cheese', () => {
+  const { g, go, p, room } = jibnaRoom(2); jbUntil(g, go, 0, 'souq'); Object.assign(p(0).goods, { milk: 0, fruit: 1, bricks: 0 }); p(0).orders = [];
+  const f = jbHere(g, 0, (s) => s.fruit && !g.board.stalls[s.stall].gift)[0]; p(0).orders = [{ type: f.type, age: f.age }, { type: f.type, age: f.age }, { type: (f.type + 1) % 3, age: f.age }];
+  go(0, 'make', { space: f.id }); assert.deepEqual([p(0).goods.fruit, p(0).used.fruit], [0, 1]); assert.equal(p(0).orders.length, 2, 'one cheese is one order'); assert.deepEqual(p(0).done, [{ type: f.type, age: f.age }]); assert.equal(g.score(p(0)).orders.points, JB.ORDER[f.age - 1]);
+  // a vat: exactly its kind and age, nobody has to stay, on top of the cheese already made
+  const want = jbHere(g, 0, (s) => !s.fruit && !g.board.stalls[s.stall].gift)[0]; p(0).vats[0] = { milk: 2, type: want.type, age: want.age, used: false }; const other = jbHere(g, 0, (s) => !s.fruit && (s.type !== want.type || s.age !== want.age))[0], away = JSON.stringify(p(0).helpers), left = p(0).left;
+  go(0, 'vat', { vat: 0, space: want.id }); assert.match(lastToast(room), /takes 2 milk/); p(0).goods.milk = 3; go(0, 'vat', { vat: 0, space: other.id }); assert.match(lastToast(room), /doesn't go there/);
+  go(0, 'vat', { vat: 0, space: want.id }); assert.equal(g.cheese[want.id], 0); assert.deepEqual([p(0).goods.milk, p(0).used.milk, p(0).left], [1, 2, left - 1]); assert.equal(JSON.stringify(p(0).helpers), away); go(0, 'vat', { vat: 0, space: want.id }); assert.match(lastToast(room), /vat is empty/);
+  // presents
+  const { g: g2, go: go2, p: p2 } = jibnaRoom(2, { seed: 9 }); jbUntil(g2, go2, 1, 'souq'); const i = g2.board.stalls.findIndex((s) => s.gift && s.gift !== 'orders'), gift = g2.board.stalls[i].gift, spot = jbHere(g2, 1, (s) => s.stall === i && !s.fruit)[0]; const had = p2(1).goods[gift];
+  p2(1).helpers = [null, null, null]; go2(1, 'make', { space: spot.id }); assert.equal(p2(1).goods[gift], had + 1);
+});
+
+test('jibna: two bricks for a barn, a cart, a stall or a sign', () => {
+  const { g, go, p, room } = jibnaRoom(2, { seed: 3 }); const x = p(0); x.ups = [['barn', 'fruit'], ['cart', 'milk'], ['stall', 'bricks', 'cafe'], ['sign', 'bricks']].map(([kind, good, place]) => ({ kind, good, place, bricks: 2, built: false })); x.helpers = [null, null, null];
+  Object.assign(x.goods, { milk: 0, fruit: 0, bricks: 1 }); x.orders = []; go(0, 'build', { up: 0 }); assert.match(lastToast(room), /takes 2 bricks/); go(0, 'barn', { helper: 0 }); assert.match(lastToast(room), /Build the barn first/);
+  x.goods.bricks = 8; for (const up of [0, 1, 2, 3]) go(0, 'build', { up }); assert.ok(x.ups.every((u) => u.built)); assert.deepEqual([x.goods.bricks, x.used.bricks], [0, 8]); go(0, 'build', { up: 0 }); assert.match(lastToast(room), /built already/); assert.equal(g.score(x).sign.points, 8, 'a point for every brick used');
+  go(0, 'barn', { helper: 0 }); assert.equal(x.goods.fruit, 1); assert.equal(x.helpers[0].until, g.turn + 1); go(0, 'barn', { helper: 1 }); assert.match(lastToast(room), /room for one/);
+  const at = (good) => JB.PLACES.find((k) => g.board.gives[k] === good); jbUntil(g, go, 0, at('milk')); x.helpers = [null, null, null]; const milk = x.goods.milk; go(0, 'fetch', { n: 1, helper: 0 }); assert.equal(x.goods.milk, milk + 2, 'the cart brings one more');
+  jbUntil(g, go, 0, 'cafe'); x.helpers = [null, null, null]; const bricks = x.goods.bricks; go(0, 'make', { space: jbHere(g, 0, (s) => !s.fruit)[0].id }); assert.equal(x.goods.bricks, bricks + 1, 'the stall brings one');
+});
+
+test('jibna: until you say you\'re done, you can take your turn back; and until the table turns, carry on', () => {
+  const { g, go, p, m } = jibnaRoom(2, { length: 'short' }); const good = () => g.board.gives[g.placeOf(p(0))]; while (good() === 'orders') jbAll(g, go);
+  const before = JSON.stringify([g.cheese, g.spots, { ...p(0), undo: 0, wait: 0 }]), s = jbHere(g, 0, (x) => !x.fruit && !(x.place === 'souq' && g.board.stalls[x.stall].gift === 'orders'))[0]; assert.equal(g.view(m[0]).changed, false);
+  go(0, 'make', { space: s.id }); go(0, 'fetch', { n: 2, helper: (s.type + 1) % 3 }); assert.equal(g.view(m[0]).changed, true); assert.notEqual(JSON.stringify([g.cheese, g.spots, { ...p(0), undo: 0, wait: 0 }]), before);
+  go(0, 'undo'); assert.equal(JSON.stringify([g.cheese, g.spots, { ...p(0), undo: 0, wait: 0 }]), before); assert.equal(g.view(m[0]).changed, false);
+  go(0, 'done'); assert.equal(p(0).fin, true); go(0, 'more'); assert.equal(p(0).fin, false); go(0, 'make', { space: s.id }); assert.equal(g.cheese[s.id], 0); go(0, 'done'); go(1, 'done'); assert.equal(g.turn > 0, true); go(0, 'undo'); assert.equal(g.cheese[s.id], 0, 'too late now');
+  // orders that have been turned over can't be put back
+  while (good() !== 'orders') jbAll(g, go); p(0).helpers = [null, null, null]; const n = p(0).orders.length; go(0, 'fetch', { n: 1, helper: 0 }); assert.equal(p(0).orders.length, n + 1); assert.equal(g.view(m[0]).changed, false); go(0, 'undo'); assert.equal(p(0).orders.length, n + 1);
+  // taking back the last cheese takes back the end of the game as well
+  jbAll(g, go); while (good() === 'orders') jbAll(g, go); p(0).left = 1; p(0).helpers = [null, null, null]; g.remember(p(0)); const last = jbHere(g, 0, (x) => !x.fruit && !(x.place === 'souq' && g.board.stalls[x.stall].gift))[0];
+  go(0, 'make', { space: last.id }); assert.equal(g.ending, true); go(0, 'undo'); assert.equal(g.ending, false); jbAll(g, go); assert.equal(g.phase, 'play'); p(0).left = 1; g.remember(p(0)); const l2 = jbHere(g, 0, (x) => !x.fruit && !p(0).helpers[x.type])[0]; go(0, 'make', { space: l2.id }); go(0, 'done'); assert.equal(g.phase, 'play', 'everybody gets the same number of turns'); go(1, 'done'); assert.equal(g.phase, 'over');
+});
+
+test('jibna: what the souq, the café, the kashta, the towns and the fruit are worth', () => {
+  const S = JB.SCORES, sp = (place, more, i) => ({ id: i, place, type: 0, age: 1, fruit: 0, ...more });
+  const souq = { stalls: [{}, {}, { points: 3 }, { gift: 'milk' }], spaces: [0, 0, 1, 2, 2, 3].map((stall, i) => sp('souq', { stall }, i)) };
+  assert.equal(S.souq(souq, {}, 0).points, 0); assert.equal(S.souq(souq, { 0: 0, 1: 0 }, 0).points, 1, 'the same stall twice counts once'); assert.equal(S.souq(souq, { 0: 0, 2: 0, 5: 0, 3: 1 }, 0).points, 6); assert.equal(S.souq(souq, { 0: 0, 3: 0, 4: 0 }, 0).points, 3 + 6, 'three points for every cheese on an old stall');
+  assert.deepEqual(JB.SOUQ, [0, 1, 3, 6, 10, 15, 20, 26]);
+  const cafe = { spaces: [[0, 1], [0, 2], [1, 3], [1, 1], [2, 2], [2, 2]].map(([table, age], i) => sp('cafe', { table, age }, i)) };
+  assert.equal(S.cafe(cafe, { 0: 0, 2: 0, 1: 1 }, 0).points, 1 + 4); assert.equal(S.cafe(cafe, { 0: 0, 1: 0, 2: 0 }, 0).points, 2 + 4 + 6, 'one pair makes every plate worth more'); assert.equal(S.cafe(cafe, { 0: 0, 1: 0, 2: 0, 3: 0 }, 0).points, 3 + 5 + 7 + 3); assert.equal(S.cafe(cafe, { 0: 0, 1: 1 }, 1).points, 2);
+  // rugs: a . b / c * d / e f g, with a shared basket in the middle of the top row and one in the centre
+  const kashta = { baskets: [{ r: 0, c: 1 }, { r: 1, c: 1 }], spaces: [[0, 0], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1], [2, 2]].map(([r, c], i) => sp('kashta', { r, c }, i)) };
+  assert.deepEqual(S.kashta(kashta, {}, 0), { points: 0, count: 0, groups: 0 }); assert.deepEqual(S.kashta(kashta, { 4: 0 }, 0), { points: 1, count: 1, groups: 1 }); assert.deepEqual(S.kashta(kashta, { 0: 0 }, 0), { points: JB.KASHTA(3), count: 3, groups: 1 }, 'both baskets come with it'); assert.deepEqual(S.kashta(kashta, { 0: 0, 6: 0 }, 0), { points: JB.KASHTA(3) + 1, count: 3, groups: 2 }, 'not from corner to corner'); assert.equal(S.kashta(kashta, { 0: 0, 5: 0, 6: 0 }, 0).points, JB.KASHTA(5)); assert.equal(S.kashta(kashta, { 0: 0, 3: 1 }, 1).points, JB.KASHTA(3), 'the baskets are everybody\'s');
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(JB.KASHTA), [1, 2, 4, 7, 10, 14, 18, 22]);
+  const towns = { towns: [{ points: 7 }, { points: 4 }, { points: 9 }], spaces: [[0], [0, 1], [0, 1, 2], [2]].map((touch, i) => sp('towns', { touch, age: touch.length }, i)) };
+  assert.equal(S.towns(towns, { 0: 0 }, 0).points, 7); assert.equal(S.towns(towns, { 0: 0, 1: 1 }, 0).points, 3, 'a tie: half, rounded down'); assert.equal(S.towns(towns, { 0: 0, 1: 1 }, 1).points, 3 + 4); assert.equal(S.towns(towns, { 0: 0, 1: 1, 2: 1 }, 1).points, 7 + 4 + 9); assert.equal(S.towns(towns, { 0: 0, 1: 1, 2: 1 }, 0).points, 0); assert.deepEqual(JB.townState(towns, { 0: 0, 1: 1, 3: 2 }, 0).first, [0, 1]);
+  const fruit = { spaces: [1, 1, 2, 2, 2, 0].map((f, i) => sp('cafe', { fruit: f }, i)) }; assert.deepEqual(JB.fruitScore(fruit, { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, 0), { points: 6, dates: 2, figs: 3 }); assert.equal(JB.fruitScore(fruit, { 0: 0, 1: 0 }, 0).points, 0);
+});
+
+test('jibna: what the phone promises for a space is exactly what you get there', () => {
+  let checked = 0;
+  for (let seed = 1; seed < 40; seed++) { const n = 2 + (seed % 3), { g, m } = jibnaRoom(n, { seed, length: seed % 2 ? 'full' : 'short' }); for (let t = 0; t < seed % 9; t++) { for (const x of g.list()) if (!x.fin) g.cover(x); g.check(); } if (g.phase !== 'play') continue;
+    for (const x of g.list()) { const v = g.view(m[x.seat]); if (!v.can) continue; for (const id of v.can.make) { const a = g.score(x), snap = JSON.stringify([g.cheese, g.spots, { ...x, undo: 0 }]); assert.equal(g.act(x, { a: 'make', space: id }), null); const b = g.score(x), s = g.board.spaces[id], [here, f, o] = v.plus[id]; assert.equal(b[s.place].points - a[s.place].points, here); assert.equal(b.fruit.points - a.fruit.points, f); assert.equal(b.orders.points - a.orders.points, o); checked++; if (s.place === 'souq' && g.board.stalls[s.stall].gift === 'orders' || x.ups.some((u) => u.built && u.kind === 'stall' && u.place === s.place && u.good === 'orders')) break; g.undo(x); assert.equal(JSON.stringify([g.cheese, g.spots, { ...x, undo: 0 }]), snap); } } }
+  assert.ok(checked > 400, `${checked}`);
+});
+
+test('jibna: the end — totals add up, more cheese breaks a tie, and it can be shared', () => {
+  const { g, go, p, m, room } = jibnaRoom(3, { length: 'short', seed: 21 }); for (let k = 0; k < 6; k++) { for (const x of g.list()) g.cover(x); g.check(); } const x = p(1), s = g.score(x); assert.equal(s.total, s.souq.points + s.cafe.points + s.kashta.points + s.towns.points + s.fruit.points + s.orders.points + s.sign.points + s.spare.points); assert.equal(s.spare.points, Math.floor((x.goods.milk + x.goods.fruit + x.goods.bricks + x.orders.length) / 2)); assert.ok(s.total > 8);
+  const totals = (a, lefts) => { g.phase = 'play'; g.score = (q) => ({ total: a[q.seat] }); lefts.forEach((l, i) => { p(i).left = l; }); g.finish(); return [g.winners, g.ranking]; };
+  assert.deepEqual(totals([30, 35, 20], [2, 2, 0]), [[1], [1, 0, 2]]); assert.deepEqual(totals([30, 30, 20], [2, 1, 0]), [[1], [1, 0, 2]]); assert.deepEqual(totals([30, 20, 30], [2, 0, 2]), [[0, 2], [0, 2, 1]]);
+  delete g.score; room.seats[2] = null; const v = g.view(m[0]); assert.equal(v.phase, 'over'); assert.deepEqual(v.winners, [0, 2]); assert.equal(v.players[2].name, 'P3', 'the table still says who played'); go(1, 'lobby'); assert.equal(g.phase, 'over'); go(0, 'start'); assert.equal(g.phase, 'play'); assert.equal(g.list().length, 2); assert.equal(g.turn, 0); assert.deepEqual(g.cheese, {});
+});
+
+test('jibna: computer players finish every kind of game without a move that is refused', () => {
+  const totals = [];
+  for (const n of [2, 3, 4]) for (const length of ['short', 'full']) for (let seed = 1; seed < 9; seed++) {
+    const { g, room } = jibnaRoom(n, { length, seed: seed * 31 + n, bots: [...Array(n).keys()].slice(1) }); g.isAI = () => true; let k = 0;
+    const act = g.act.bind(g); g.act = (p, m) => { const err = act(p, m); assert.equal(err, null, `${JSON.stringify(m)}: ${err}`); return err; };
+    while (g.phase === 'play' && k++ < 20000) g.tick(1 / 20);
+    assert.equal(g.phase, 'over'); assert.ok(g.turn >= (length === 'short' ? 5 : 8) && g.turn < 26, `${n} ${length}: ${g.turn} turns`); assert.deepEqual(room.toasts, []);
+    for (const p of g.list()) { assert.equal(Object.values(g.cheese).filter((s) => s === p.seat).length, g.total - p.left); assert.ok(p.goods.milk >= 0 && p.goods.fruit >= 0 && p.goods.bricks >= 0 && p.left >= 0); totals.push(g.scores[p.seat].total); }
+    assert.ok(g.list().some((p) => !p.left)); assert.equal(g.scores[g.winners[0]].total, Math.max(...g.list().map((p) => g.scores[p.seat].total)));
+  }
+  assert.ok(Math.min(...totals) > 15 && Math.max(...totals) < 130, `${Math.min(...totals)}-${Math.max(...totals)}`);
+  // a plan is only made of what's allowed, straight away and in that order
+  const { g, p } = jibnaRoom(4, { seed: 77 }); for (const x of g.list()) for (const mv of jbPlan(g, x)) assert.equal(g.act(x, mv), null); assert.ok(p(0).fin);
+});
+
+test('jibna: whoever leaves is played by the computer, whoever takes the seat plays on; away people are covered, sleepers only when the host says so', () => {
+  const { g, room, m, go, p } = jibnaRoom(3); go(0, 'done'); go(1, 'done'); room.seats[2] = null; g.seatsChanged(); assert.match(g.view(m[0]).players[2].name, /\(AI\)/); run(g, 1, 1 / 20); assert.equal(g.turn, 1); assert.ok(p(2).left < 15 || p(2).helpers.some(Boolean), 'and made something of it');
+  const late = { id: 9, name: 'Late', seat: 2, awayFor: 0 }; room.seats[2] = late; room.members.push(late); g.seatsChanged(); assert.equal(p(2).fin, true, 'the computer had already played this turn'); g.message(late, { a: 'more' }); assert.equal(p(2).fin, false, 'but it can still be changed'); assert.equal(g.view(late).seat, 2); assert.equal(g.view(late).players[2].name, 'Late');
+  // away
+  go(0, 'done'); late.awayFor = 0.1; run(g, 40, 1 / 20); assert.equal(g.turn, 1, 'somebody who is here is still busy'); go(1, 'done'); run(g, 29, 1 / 20); assert.equal(g.turn, 1); run(g, 1.5, 1 / 20); assert.equal(g.turn, 2); go(0, 'done'); go(1, 'done'); run(g, 0.2, 1 / 20); assert.equal(g.turn, 3, 'no second wait in the same absence'); late.awayFor = 0; late.covered = false;
+  // a sleeper
+  go(0, 'done'); go(1, 'done'); run(g, 30, 1 / 20); go(0, 'go'); assert.equal(g.turn, 3, 'too early'); run(g, JB.PLACES.length + jibna._test.IDLE - 30, 1 / 20); assert.equal(g.view(m[0]).idle, true); go(1, 'go'); assert.equal(g.turn, 3, 'only the host'); go(0, 'go'); assert.equal(g.turn, 4); run(g, 100, 1 / 10); assert.equal(g.turn, 4, 'nobody who is here is ever played for without the host asking');
+  for (const s of [0, 1, 2]) room.seats[s] = null; g.seatsChanged(); assert.equal(g.phase, 'lobby');
+});
+
+test('jibna: the layout of the table is sent once per game and connection, and again when a phone asks', () => {
+  const { g, m, go } = jibnaRoom(2); const watcher = { id: 60, seat: -1 }, tv = { id: 61, seat: -1, watchOnly: true };
+  for (const c of [m[0], m[1], watcher, tv]) { const a = g.view(c); assert.ok(a.board && a.tables.souq); const b = g.view(c); assert.equal(b.board, undefined); assert.equal(b.tables, undefined); assert.equal(b.players.length, 2); assert.equal(b.can === undefined, c === watcher || c === tv); }
+  m[0].conn = {}; assert.ok(g.view(m[0]).board, 'a new connection'); assert.equal(g.view(m[0]).board, undefined); go(0, 'board'); assert.ok(g.view(m[0]).board, 'asked for'); assert.ok(g.view(null).board);
+  while (g.phase === 'play') { for (const x of g.list()) if (!x.fin) g.cover(x); g.check(); } assert.equal(g.view(m[1]).board, undefined); go(0, 'start'); assert.ok(g.view(m[1]).board, 'a new game'); assert.ok(JSON.stringify(g.view(m[1])).length < 7000);
+});

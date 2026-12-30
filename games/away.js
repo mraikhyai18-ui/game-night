@@ -6,17 +6,17 @@
 // turn, so nobody is skipped before they've had a fair chance to wake theirs up.
 
 const PATIENCE = 10; // group games: seconds to wait for someone who's away, once everybody here has answered
-const TAKEOVER = 30; // Risk and Khamsa: seconds an away player's turn waits before the computer plays it...
+const TAKEOVER = 30; // where the computer plays for people: seconds an away player's turn waits before it does...
 const TAKEOVER_NEXT = 10; // ...and their turns after that, until they're back
 
 const isHere = (m) => !!m && !m.awayFor;
 
 // Can a round go on? `missing` are the people who haven't answered yet. Someone who has already missed a round this way
 // isn't waited for again until they've been back.
-function moveOn(game, missing, dt) {
+function moveOn(game, missing, dt, patience = PATIENCE) {
   const allAway = missing.length > 0 && !missing.some(isHere);
   game.patience = allAway ? (game.patience || 0) + dt : 0;
-  const go = !missing.length || (allAway && (game.patience >= PATIENCE || missing.every((m) => m.covered)));
+  const go = !missing.length || (allAway && (game.patience >= patience || missing.every((m) => m.covered)));
   if (go) { game.patience = 0; for (const m of missing) m.covered = true; }
   return go;
 }

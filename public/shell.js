@@ -415,7 +415,7 @@ window.GN = (() => {
     const key = JSON.stringify([list.map((m) => m.id), host]);
     if (asked !== 'away' || $('ask').dataset.key !== key) {
       ask(`<h2>💤 Away</h2><ul>${list.map((m) => `<li><span><b>${esc(m.name)}</b><small data-why="${m.id}"></small></span>${host ? `<button class="btn" data-out="${m.id}">Take out</button>` : ''}</li>`).join('')}</ul>
-        <p>They get their seat${view && view.phase !== 'lobby' && view.phase !== 'waiting' ? ' and score' : ''} back as soon as they open the game again.${['risk', 'khamsa'].includes(currentType) ? ' If it\'s their turn, the computer plays it after 30 seconds.' : ''}</p>
+        <p>They get their seat${view && view.phase !== 'lobby' && view.phase !== 'waiting' ? ' and score' : ''} back as soon as they open the game again.${['risk', 'khamsa'].includes(currentType) ? ' If it\'s their turn, the computer plays it after 30 seconds.' : ['shilla', 'jibna'].includes(currentType) ? ' Once everyone else is done, the computer plays for them after 30 seconds.' : ''}</p>
         <button class="btn block" data-a="">OK</button>`, closeAsk, 'away');
       $('ask').dataset.key = key;
     }
@@ -635,7 +635,7 @@ window.GN = (() => {
         b.className = 'card' + (sec.id === 'board' ? ' board' : '');
         b.dataset.game = g.id;
         b.innerHTML = `<span class="ic">${g.icon}</span><b>${esc(g.name)}</b><small>${esc(g.blurb)}</small>
-          <span class="ppl">${g.min === g.max ? `${g.max} players` : `${g.min}–${g.max} players`}${g.bots ? ' · vs computer' : ''}</span>`;
+          <span class="ppl">${g.min === g.max ? `${g.max} players` : `${g.min}–${g.max} players`}${g.coop ? ' · one team' : g.bots ? ' · vs computer' : ''}</span>`;
         b.onclick = () => openSheet(g);
         grid.append(b);
       }

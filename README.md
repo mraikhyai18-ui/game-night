@@ -21,6 +21,8 @@ Party and board games for everyone on the same Wi-Fi. One computer hosts; everyo
 |---|---|---|
 | 🌍 **Risk** | 2–6 (humans + computer) | Classic world domination, modelled on Risk: Global Domination's Classic mode: 42 territories, standard continent bonuses (Asia 7, Europe/N. America 5, Africa 3, S. America/Australia 2), automatic setup, reinforce → attack (roll or ⚡ blitz) → move in → one fortify along your own territories. Progressive cards (4, 6, 8, 10, 12, 15, +5…), +2 for owning a pictured territory, forced trade at 5 cards, eliminate someone to take their cards. The host taps **🤖 Add computer player** to fill seats; if a person leaves mid-game the computer takes over their armies (and anyone who joins can take the seat back). Pinch to zoom, drag to pan, tap a territory to act. Works in portrait; landscape shows the whole world with controls on the side. |
 | 🖐️ **Khamsa** (خمسة) | 2–12 (humans + computer) | Playing cards, chips and a 10×10 board, solo or in two or three teams. Play a card, put a chip on one of its two squares, get **five in a row**. Red Jacks are wild, black Jacks remove an enemy chip. Works on a TV too. See *Khamsa* below. |
+| 🤿 **Shilla** (شلّة) | 3–8 (humans + computer) | One crew, no talking about your cards. Everyone holds two cards; over four rounds you take places on a rope, from the weakest hand to the strongest. The right order finds a pearl, a wrong one meets a shark. Three pearls and you all win. Works on a TV too. See *Shilla* below. |
+| 🧀 **Jibna** (جبنة) | 2–4 (humans + computer) | Make cheese at four places on a table that turns: a souq, a café, a picnic in the desert and a map of Bahrain. Everyone plays at the same time. Older cheese is worth more, but keeps your helper busy for longer. The biggest game here: about 14 turns, or 9 in a short game. Works on a TV too. See *Jibna* below. |
 
 ## Run it
 
@@ -45,7 +47,7 @@ Lets people play from anywhere, not just on your Wi-Fi. Nothing in the game need
 What the free plan means:
 - **It sleeps after 15 minutes with nobody connected.** The first person to open it afterwards waits about a minute while it wakes. Games in progress keep it awake.
 - **Changes made online don't last.** Questions added in `/admin`, and the "recently played" memory, are lost whenever it sleeps or restarts. Edit questions on your laptop copy and upload the two `data` files again; Render redeploys by itself.
-- **Fast action games feel slower than on Wi-Fi.** Every move goes to Frankfurt and back (roughly 0.1 s from the Gulf). Turn-based games (Kithba, Nukta, Golf, Battleship, Risk, Khamsa, Connect Four) are unaffected; Table Tennis and Cornhole will feel a little laggy. The free server is also small (a tenth of a CPU): fine for a game night, not for many rooms at once.
+- **Fast action games feel slower than on Wi-Fi.** Every move goes to Frankfurt and back (roughly 0.1 s from the Gulf). Turn-based games (Kithba, Nukta, Golf, Battleship, Risk, Khamsa, Shilla, Jibna, Connect Four) are unaffected; Table Tennis and Cornhole will feel a little laggy. The free server is also small (a tenth of a CPU): fine for a game night, not for many rooms at once.
 - **Anyone with the address can open it.** Rooms still need their code, and `/admin` always asks for the PIN online.
 - **Updating:** upload the changed files to the same GitHub repository; Render picks them up and redeploys.
 
@@ -56,7 +58,7 @@ The whole suite uses one style, **Sticker Pop (dark)**, in `public/theme.css`: d
 ## Playing
 
 - Pick a game → **Quick match** (joins anyone waiting for that game) or **Private room** (gives a 4-letter code to share). Open tables also show on the home screen.
-- 2-player games start as soon as the second person joins. Quick Draw, Kithba, Nukta, Golf, Risk and Khamsa have a lobby; the 👑 host taps **Start**.
+- 2-player games start as soon as the second person joins. Quick Draw, Kithba, Nukta, Golf, Risk, Khamsa, Shilla and Jibna have a lobby; the 👑 host taps **Start**.
 - **Game length:** in games that have rounds, the host picks how long a game lasts. They choose it in the lobby, or on the end screen before *Play again* or *Rematch*. Everyone else, and the TV, sees the choice. It can't be changed mid-game.
 
   | Game | Choice | Default |
@@ -67,6 +69,8 @@ The whole suite uses one style, **Sticker Pop (dark)**, in `public/theme.css`: d
   | Cornhole | first to 21 or 11, or 4 or 8 rounds (highest score wins; extra rounds if level) | first to 21 |
   | Khamsa | 1, 2 or 3 rows to win; two or three teams; cards in order or shuffled | 2 rows (1 with three teams), in order |
   | Golf | 9 holes or the Wild Three (3 holes); today's course, random, or a venue | 9 holes, today's course |
+  | Shilla | Easy, Normal, Hard or Expert (a game is 3 to 5 dives, 2 to 4 on Expert) | Easy |
+  | Jibna | Full (15 cheeses each) or Short (10) | Full |
 
   In Cornhole the host picks it while waiting for the opponent.
 - Extra people who join a full game watch, and take the next free seat.
@@ -80,6 +84,7 @@ Only **Leave** gives up a seat. A phone that locks, switches to another app or l
 - **Two-player games** wait when it's the away player's move. Table Tennis stops at once and counts in 3-2-1.
 - **Kithba, Nukta and Quick Draw** carry on as long as enough players are left. Once everyone here has answered, a round waits 10 more seconds for anyone who's away.
 - **Risk and Khamsa:** if it's their turn, the computer plays it after 30 seconds. **Golf** keeps their scorecard.
+- **Shilla and Jibna:** once everyone here is done, the game waits 30 more seconds, then the computer plays for whoever's away until they're back.
 - **If nobody has the game on their screen**, it waits.
 - **The screen stays on while you play**, but only online: browsers allow it on `https://` addresses, not on `http://192.168…`. So on Wi-Fi play phones still lock as usual, and come back by themselves. A phone nobody touches for 10 minutes may lock too, to save its battery.
 - **What still ends a game:** closing or restarting the host program (or the online server), and everyone being away for 5 minutes.
@@ -199,6 +204,41 @@ Tap 💬 at the top to write to everyone, or send a quick reply with one tap (�
 
 Fairness was checked by simulation (computer against computer) on both boards: with even teams each side wins about half the games, whoever goes first wins about 54%, and two against one comes out around 60/40 for the pair. A two-team game takes about 45 turns in all.
 
+## Shilla
+
+**Shilla** (شلّة, "the crew") is a card game for 3–8 people who win or lose together, in the spirit of The Gang, with its own name, look and wording. You're pearl divers on one rope.
+
+- **Cards:** two are yours, five in the middle are everybody's. Your hand is the best five of those seven, ranked as in poker, but there's no betting. The *?* button shows which hand beats which, and your phone always names the hand you have.
+- **Four rounds:** before the shared cards, then after three, four and five of them. In every round everyone takes a place on the rope: 1 for the weakest hand, the deepest for the strongest. Is the place you want taken? Take it anyway. They can take it back.
+- **Never say or hint what you're holding.** The places you take, now and in earlier rounds, are the only way to tell the others something. That's the whole game, so play it honestly.
+- **Then the cards are shown,** from place 1 down. If no hand is weaker than the one before it, you find a pearl. If one is, a shark gets there first. **Three pearls win, three sharks lose.** Exact ties are fine either way round.
+- **Levels:** *Easy* is just the dives. On *Normal*, every pearl makes the next dive harder with a twist (fog hides the earlier places, a stuck anchor, everyone gets three cards…) and every shark sends help (whisper a card to someone, everyone passes one on, a spare Jack…). *Hard* adds a twist that stays all game. *Expert* has two twists every dive, no help, and the second shark ends it. There are 11 twists and 10 helpers, explained when they come up.
+- **Computer divers** fill the crew up, and never peek at your cards.
+- **On a TV:** open the link the lobby shows (`…/?room=CODE&tv=1`), or start from the TV with `http://localhost:3000/?screen=shilla`. It shows the rope and the shared cards, never anyone's own.
+
+## Jibna
+
+**Jibna** (جبنة, "cheese") is a board game for 2–4 cheesemakers in the spirit of Fromage, with its own name, look and wording, and its own four places. It's the biggest game here; try a **Short** one first.
+
+- **Everyone plays at the same time,** each at the place in front of them. When all are done, the table turns and everybody has the next place.
+- **In a turn** you may make one cheese and fetch goods once. Both take a helper. You have three: one each for soft, hard and blue cheese; any of them can fetch.
+- **The number on a space is the time.** A three-turn cheese is worth more, but your helper is gone for three turns. Three bottles of milk also take three turns.
+- **Glowing spaces are the ones you can use now,** with the points each would add (at the Towns, tap one to see where you'd be ahead). Then tap *Make it*. Until you press *Done* you can take your turn back with ↶ (not once you've drawn new orders).
+
+| Place | How it scores |
+|---|---|
+| 🏪 Souq | The more different stalls your cheese is on, the better: 1, 3, 6, 10, 15, 20, 26. Some roofs hand out goods, others points. |
+| ☕ Café | Two plates at one table are a pair. Every pair makes all your plates there worth more. |
+| ⛺ Kashta | Rugs side by side make a group: 1, 2, 4, 7, 10, 14 points and up. The shared baskets count for everybody. |
+| 🗺️ Towns | The most cheese around a town of Bahrain wins it. Older cheese counts for two or three towns at once. |
+
+- **Goods:** *milk* fills your four vats, each worth an extra cheese without a helper. *Fruit* goes with some cheeses, and at the end your date cheeses are multiplied by your fig cheeses. *Bricks* build four improvements for your dairy, two bricks each. *Orders* are worth points once you make exactly that cheese.
+- **The end:** the turn in which somebody makes their last cheese (15, or 10 in a short game). Tap the names at the top for the points so far.
+- **Someone's gone quiet?** After 45 seconds the host gets **Go on**, and the computer finishes that turn for them.
+- **On a TV:** `…/?room=CODE&tv=1`, or `http://localhost:3000/?screen=jibna`. It shows all four places at once.
+
+Balance was checked by simulation (computer against computer): the four places bring in about the same, and the four dairies end up within a point of each other. Full games end around 65 to 75 points, with the winner 5 to 7 ahead.
+
 ## Golf
 
 A daily nine-hole golf game in the style of browser golf like Daily Holes: same mechanics, same kinds of venues and hazards.
@@ -270,6 +310,8 @@ The host computer runs the physics on a background thread and sends every phone 
 - `games/nukta.js`, `games/nukta-prompts.js`, `games/nukta-prompts-more.js`, `games/nukta-categories.js`: Nukta rules, prompts and categories
 - `games/bank-store.js`, `games/nukta-store.js`, `public/admin-nukta.html`: your Nukta prompts and their admin page (Kithba's store uses the same base)
 - `games/khamsa.js`, `public/games/khamsa.js`: Khamsa's rules, teams and computer players; the board, hand and TV view
+- `games/shilla.js`, `games/shilla-mind.js`, `games/card-hands.js`, `public/games/shilla.js`: Shilla's rules, twists and helpers; how its computer divers judge a hand; which hand beats which; the screen
+- `games/jibna.js`, `games/jibna-board.js`, `games/jibna-mind.js`, `public/games/jibna.js`: Jibna's rules; the four places and what they're worth; how its computer players plan a turn; the screen
 - `games/golf.js`, `games/golf-course.js`, `public/games/golf.js`: golf rules and multiplayer, the course generator and shot physics, the phone screen (HUD, input, the map view)
 - `public/games/golf3d.js`, `public/games/golf-paint.js`: the 3D view (ground shape, scenery, camera) and the painted course texture it and the mini-map use
 - `public/screen-lobby.js`: the shared big-screen lobby (QR code, room code, player slots)
@@ -277,7 +319,7 @@ The host computer runs the physics on a background thread and sends every phone 
 - `games/kithba-store.js`, `admin.js`, `public/admin.html`: your questions, the admin API and page
 - `public/vendor/qrcode.js`: QR code generator (Kazuhiko Arase, MIT) for the big-screen lobby
 - `data/` (created on first run): your questions, what's been played, and the admin PIN — back this folder up if you care about your questions
-- `test/`: `npm test` (Node 22+) runs 172 rule, physics, AI, admin, chat and multiplayer tests
+- `test/`: `npm test` (Node 22+) runs 196 rule, physics, AI, admin, chat and multiplayer tests
 
 ## Adding a game
 
@@ -288,6 +330,8 @@ Write `games/yourgame.js` exporting `meta` and `create(room)` returning `{ seats
 - Table Tennis is top-down arcade style: no ball height or table bounce.
 - Cornhole bags don't flip over or roll; a bag that drops in the hole is counted when it's mostly below the board surface.
 - Khamsa computer players build, block and save their Jacks for when they matter, but they don't plan ahead or guess what you're holding.
+- Shilla's computer divers only know their own cards and what everyone can see. A crew of four of them gets about three dives in four right, a crew of six about three in five, so bigger crews are harder.
+- Jibna's computer players plan one turn at a time; they don't try to get in your way.
 - Risk computer players are solid but not expert: they focus a continent, attack with an advantage, and fortify their borders. Steam's extra modes (capitals, fog of war, blizzards, turn timers) aren't included yet.
 - Kithba is English with Bahraini touches; the question text isn't translated to Arabic yet.
 - Trusted networks only: no accounts or encryption. Don't expose it to the internet.

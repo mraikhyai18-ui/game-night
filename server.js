@@ -21,6 +21,8 @@ const GAMES = {
   cornhole: require('./games/cornhole'),
   risk: require('./games/risk'),
   khamsa: require('./games/khamsa'),
+  shilla: require('./games/shilla'),
+  jibna: require('./games/jibna'),
   kithba: require('./games/kithba'),
   nukta: require('./games/nukta'),
   connect4: require('./games/connect4'),

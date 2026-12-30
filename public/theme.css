@@ -37,7 +37,7 @@ input::placeholder { color: var(--muted); }
 .card[data-game=pong] { background: #4cc9f0; } .card[data-game=battleship] { background: #8b9bff; } .card[data-game=cornhole] { background: #ffb020; }
 .card[data-game=kithba] { background: #ff6b81; } .card[data-game=nukta] { background: #b388ff; } .card[data-game=connect4] { background: #ffd23f; }
 .card[data-game=quickdraw] { background: #ff9154; } .card[data-game=golf] { background: #4ade80; } .card[data-game=risk] { background: #2dd4bf; }
-.card[data-game=khamsa] { background: #ff8ad1; }
+.card[data-game=khamsa] { background: #ff8ad1; } .card[data-game=shilla] { background: #5ec8ff; } .card[data-game=jibna] { background: #ffe07a; }
 /* big-screen blocks */
 .tvsec, .tvsec.nk, .tvsec.golf { border: 2.5px solid var(--ink) !important; box-shadow: 0 5px 0 var(--ink); border-radius: 22px; color: var(--dark); background: #ff6b81 !important; }
 .tvsec.nk { background: #b388ff !important; } .tvsec.golf { background: #4ade80 !important; }

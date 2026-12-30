@@ -664,17 +664,108 @@ test('khamsa over the network: teams, a TV, private hands, and a whole game play
   } finally { await srv.close(); }
 });
 
+test('shilla over the network: a crew with a computer diver, a TV, private cards, and whole dives played from what each phone can see', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b, c], code } = await pair(srv, 'shilla', 3);
+    const tv = client(srv.port); await tv.ready;
+    tv.send({ t: 'join', name: 'TV', mode: 'code', code, watch: true });
+    await tv.wait((m) => m.t === 'joined');
+    a.send({ t: 'set', key: 'level', v: 'easy' });
+    a.send({ t: 'bot', op: 'add' });
+    await a.wait((m) => m.t === 'room' && m.members.length === 5);
+    b.g({ a: 'start' }); // not the host
+    a.g({ a: 'start' });
+    const phones = [a, b, c], first = await Promise.all(phones.map((x) => x.wait((m) => m.t === 'v' && m.phase === 'round')));
+    const seats = first.map((v) => v.seat);
+    assert.equal(new Set(seats).size, 3);
+    assert.equal(new Set(first.flatMap((v) => v.hand)).size, 6, 'six different cards in three hands');
+    const G = srv.rooms.get(code).game; G.pace = 0.01;
+    let end = null, taken = 0;
+    for (let k = 0; k < 6000 && !end; k++) {
+      const i = k % 3, me = phones[i], v = me.latest(), p = v.players.find((x) => x.seat === v.seat);
+      if (v.phase === 'over') { end = v; break; }
+      if (v.phase === 'result' && !p.ok) me.g({ a: 'ok' });
+      else if (v.phase === 'round' && !p.places[v.round]) {
+        const held = v.players.map((x) => x.places[v.round]), free = [1, 2, 3, 4].filter((n) => !held.includes(n));
+        me.g({ a: 'take', place: free.length && k % 5 ? free[k % free.length] : 1 + (k % 4) }); taken++; // now and then somebody else's
+      } else if (v.phase === 'round' && !p.ok && v.players.every((x) => x.places[v.round])) me.g({ a: 'ok' });
+      await new Promise((r) => setTimeout(r, 4));
+    }
+    assert.ok(end, `the game ended: ${JSON.stringify(a.latest()).slice(0, 300)}`);
+    assert.ok(taken >= 12);
+    assert.ok(end.pearls === 3 || end.sharks === 3);
+    for (const x of [...phones, tv]) for (const v of x.inbox.filter((m) => m.t === 'v' && m.phase === 'round')) {
+      assert.ok(v.players.every((p) => !p.cards), 'nobody\'s cards are sent before they are shown');
+      assert.equal('hand' in v, x !== tv);
+      assert.ok(v.board.length <= [0, 3, 4, 5][v.round]);
+    }
+    a.g({ a: 'lobby' });
+    await b.wait((m) => m.t === 'v' && m.phase === 'lobby');
+    closeAll([...phones, tv]);
+  } finally { await srv.close(); }
+});
+
+test('jibna over the network: everyone at once, a TV, a phone that drops out half way, and a whole game from what each phone is told', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b, c], code } = await pair(srv, 'jibna', 3);
+    const tv = client(srv.port); await tv.ready;
+    tv.send({ t: 'join', name: 'TV', mode: 'code', code, watch: true });
+    await tv.wait((m) => m.t === 'joined');
+    a.send({ t: 'set', key: 'length', v: 'short' });
+    a.send({ t: 'bot', op: 'add' });
+    await a.wait((m) => m.t === 'room' && m.members.length === 5);
+    a.g({ a: 'start' });
+    const phones = [a, b, c];
+    await Promise.all([...phones, tv].map((x) => x.wait((m) => m.t === 'v' && m.phase === 'play' && m.board && m.tables)));
+    srv.rooms.get(code).game.pace = 0.01;
+    const key = b.latest('joined').key, mine = (v) => JSON.stringify([v.phase, v.turn, v.can]); let end = null, moves = 0, dropped = false;
+    for (let k = 0; k < 6000 && !end; k++) {
+      const i = k % 3, me = phones[i], v = me.latest();
+      if (v.phase === 'over') { end = v; break; }
+      if (v.turn === 3 && !dropped) { // a phone locks and comes back: same seat, and the layout of the table again
+        dropped = true; drop(b); await nap(60); phones[1] = await rejoin(srv, key);
+        const back = await phones[1].wait((m) => m.t === 'v' && m.phase === 'play' && m.board); assert.equal(back.players.find((p) => p.seat === back.seat).name, 'P1'); continue;
+      }
+      const o = v.can; // null once you're done
+      if (o) {
+        const vat = o.vats.findIndex((x) => x.length), up = o.build.indexOf(true);
+        if (o.make.length) me.g({ a: 'make', space: o.make[(k * 7) % o.make.length] });
+        else if (vat >= 0) me.g({ a: 'vat', vat, space: o.vats[vat][k % o.vats[vat].length] });
+        else if (up >= 0) me.g({ a: 'build', up });
+        else if (o.fetch.length && k % 4) me.g({ a: 'fetch', n: o.fetch[k % o.fetch.length], helper: o.ready[k % o.ready.length] });
+        else if (o.barn) me.g({ a: 'barn', helper: o.ready[0] });
+        else me.g({ a: 'done' });
+        moves++;
+        for (let t = 0; t < 200 && mine(me.latest()) === mine(v); t++) await nap(3); // until it has gone through
+      } else await nap(3);
+    }
+    assert.ok(end, `the game ended: ${JSON.stringify(a.latest()).slice(0, 300)}`);
+    assert.ok(moves > 30, `${moves}`);
+    assert.deepEqual(phones.flatMap((x) => x.inbox.filter((m) => m.t === 'toast' && !/back/.test(m.msg || ''))), [], 'no move was refused');
+    const shown = await tv.wait((m) => m.t === 'v' && m.phase === 'over');
+    assert.deepEqual(shown.winners, end.winners);
+    assert.equal(tv.inbox.filter((m) => m.t === 'v' && m.board).length, 1, 'the layout is only sent once');
+    a.g({ a: 'lobby' });
+    await c.wait((m) => m.t === 'v' && m.phase === 'lobby');
+    closeAll([...phones, tv]);
+  } finally { await srv.close(); }
+});
+
 test('junk messages and bad game actions never crash the server', async () => {
   const srv = await startServer();
   try {
     const cs = [];
     for (const game of Object.keys(GAMES)) {
-      const { cs: pairCs } = await pair(srv, game);
+      const { cs: pairCs } = await pair(srv, game, Math.max(2, GAMES[game].meta.min));
       cs.push(...pairCs);
     }
     const junk = ['nope', '{}', 'null', '[]', '{"t":"g"}', '{"t":"g","a":"fire","x":"zz"}', '{"t":"g","a":"move","i":99}',
       '{"t":"g","a":"drop","col":-5}', '{"t":"g","a":"pass","to":"x"}', '{"t":"g","a":"kick","n":null}', '{"t":"g","a":"i","x":1e309}',
-      '{"t":"g","a":"tap","ms":-1}', '{"t":"g","a":"team","team":"x"}', '{"t":"g","a":"team","id":{},"team":1}', '{"t":"g","a":"start"}', '{"t":"g","a":"play","card":null,"cell":1e9}', '{"t":"g","a":"play","card":49,"cell":-1}', '{"t":"g","a":"play","card":-1,"cell":0}', '{"t":"g","a":"swap","card":[]}', '{"t":"g","a":"nudge"}', '{"t":"g","a":"lobby"}', '{"t":"g","a":"rematch"}', 'x'.repeat(5000)];
+      '{"t":"g","a":"tap","ms":-1}', '{"t":"g","a":"team","team":"x"}', '{"t":"g","a":"team","id":{},"team":1}', '{"t":"g","a":"start"}', '{"t":"g","a":"play","card":null,"cell":1e9}', '{"t":"g","a":"play","card":49,"cell":-1}', '{"t":"g","a":"play","card":-1,"cell":0}', '{"t":"g","a":"swap","card":[]}', '{"t":"g","a":"nudge"}', '{"t":"g","a":"lobby"}', '{"t":"g","a":"rematch"}',
+      '{"t":"g","a":"make","space":"x"}', '{"t":"g","a":"vat","vat":-1,"space":{}}', '{"t":"g","a":"vat","vat":{},"space":1e9}', '{"t":"g","a":"fetch","n":9,"helper":"a"}', '{"t":"g","a":"fetch","n":1,"helper":-1}', '{"t":"g","a":"barn"}', '{"t":"g","a":"build","up":[9]}', '{"t":"g","a":"undo"}', '{"t":"g","a":"more"}', '{"t":"g","a":"board"}', '{"t":"g","a":"go"}', '{"t":"g","a":"done"}',
+      '{"t":"g","a":"take","place":[]}', '{"t":"g","a":"take","place":1e9}', '{"t":"g","a":"use","card":{},"to":"x","rank":-1}', '{"t":"g","a":"agree","yes":"?"}', '{"t":"g","a":"guess","v":{}}', '{"t":"g","a":"drop","card":99}', '{"t":"g","a":"pass","card":null}', '{"t":"g","a":"ok"}', 'x'.repeat(5000)];
     for (const c of cs) for (const j of junk) c.ws.send(j);
     for (const c of cs) { c.send({ t: 'ping', ts: 7 }); await c.wait((m) => m.t === 'pong'); }
     closeAll(cs);
@@ -855,23 +946,25 @@ test('away: only the Leave button really quits', async () => {
 });
 
 test('away: alone against computers, the game waits for you', async () => {
-  const srv = await startServer();
-  try {
-    const a = client(srv.port); await a.ready;
-    a.send({ t: 'join', name: 'Mo', mode: 'create', game: 'risk' });
-    const { key } = await a.wait((m) => m.t === 'joined');
-    for (let i = 0; i < 2; i++) a.send({ t: 'bot', op: 'add' });
-    await a.wait((m) => m.t === 'room' && m.members.length === 3);
-    const room = [...srv.rooms.values()][0]; room.game.botDelay = 0.01;
-    a.g({ a: 'start' }); await a.wait((m) => m.t === 'v' && m.players);
-    drop(a); await nap(60);
-    assert.equal(room.still, true);
-    const n = room.game.n; await nap(300);
-    assert.equal(room.game.n, n, 'the computers do not play on by themselves');
-    const b = await rejoin(srv, key); await b.wait((m) => m.t === 'v' && m.players);
-    assert.equal(b.latest('room').still, false);
-    closeAll([b]);
-  } finally { await srv.close(); }
+  for (const game of ['risk', 'khamsa', 'shilla', 'jibna']) {
+    const srv = await startServer();
+    try {
+      const a = client(srv.port); await a.ready;
+      a.send({ t: 'join', name: 'Mo', mode: 'create', game });
+      const { key } = await a.wait((m) => m.t === 'joined');
+      for (let i = 0; i < 2; i++) a.send({ t: 'bot', op: 'add' });
+      await a.wait((m) => m.t === 'room' && m.members.length === 3);
+      const room = [...srv.rooms.values()][0]; room.game.botDelay = 0.01; room.game.pace = 0.01;
+      a.g({ a: 'start' }); await a.wait((m) => m.t === 'v' && m.phase !== 'lobby' && (m.players || m.chips));
+      drop(a); await nap(60);
+      assert.equal(room.still, true, game);
+      const now = () => JSON.stringify(room.game.view(null)), was = now(); await nap(300);
+      assert.equal(now(), was, `${game}: the computers do not play on by themselves`);
+      const b = await rejoin(srv, key); await b.wait((m) => m.t === 'v' && m.phase !== 'lobby' && (m.players || m.chips));
+      assert.equal(b.latest('room').still, false);
+      closeAll([b]);
+    } finally { await srv.close(); }
+  }
 });
 
 test('away: a second tab asks first; taking over sends the old one away for good', async () => {
