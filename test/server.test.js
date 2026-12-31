@@ -243,6 +243,26 @@ test('computer players: only the host adds and removes them, they play, and a ro
   } finally { await srv.close(); }
 });
 
+test('invitations: a link or QR code can show its game and who is in before anyone joins', async () => {
+  const srv = await startServer();
+  try {
+    const ask = async (code) => (await fetch(`${srv.url}/api/room?code=${encodeURIComponent(code)}`)).json(), playing = async () => (await (await fetch(`${srv.url}/api/info`)).json()).playing;
+    assert.equal(await playing(), 0);
+    const { cs: [a, b], code } = await pair(srv, 'khamsa');
+    a.send({ t: 'bot', op: 'add' }); await a.wait((m) => m.t === 'room' && m.members.length === 3);
+    const tv = client(srv.port); await tv.ready; tv.send({ t: 'join', name: '📺 Screen', mode: 'code', code, watch: true }); await tv.wait((m) => m.t === 'joined');
+    assert.deepEqual(await ask(code), { ok: true, code, game: 'khamsa', players: [{ name: 'P0' }, { name: 'P1' }], full: false }, 'people only: no computers, no TV; a private room too');
+    assert.equal((await ask(` ${code.toLowerCase()} `)).code, code);
+    for (const wrong of ['ZZZZ', '', '%00', 'x'.repeat(3000)]) assert.deepEqual(await ask(wrong), { ok: false });
+    assert.equal(await playing(), 2);
+    drop(b); await a.wait((m) => m.t === 'room' && member(m, 'P1').away);
+    assert.deepEqual((await ask(code)).players, [{ name: 'P0' }, { name: 'P1', away: true }]); assert.equal(await playing(), 1);
+    const { cs, code: two } = await pair(srv, 'connect4'); assert.equal((await ask(two)).full, true);
+    leaveAll([a, ...cs]); await nap(150); assert.deepEqual(await ask(two), { ok: false }, 'closed again');
+    closeAll([a, tv, ...cs]);
+  } finally { await srv.close(); }
+});
+
 test('games that have been taken out: a clear answer for old pages and links, and nothing left of them', async () => {
   const srv = await startServer();
   try {

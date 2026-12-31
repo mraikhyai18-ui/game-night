@@ -452,6 +452,14 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
       res.end(JSON.stringify(list));
       return;
     }
+    if (url.pathname === '/api/room') {
+      // an invitation: which game a link or QR code leads to and who's in it, shown before anyone types their name
+      const r = rooms.get(String(url.searchParams.get('code') || '').toUpperCase().trim());
+      const people = r ? r.members.filter(isPerson).sort((a, b) => (b.id === r.host) - (a.id === r.host)) : [];
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(r ? { ok: true, code: r.code, game: r.type, players: people.map((m) => ({ name: m.name, ...(isOff(m) ? { away: true } : {}) })), full: !r.seats.includes(null) } : { ok: false }));
+      return;
+    }
     if (url.pathname === '/api/seat' && req.method === 'POST') {
       // the home page asks whether this phone still has a seat somewhere, for the Rejoin button, or gives it up
       let body = '';
@@ -469,7 +477,8 @@ function createGameServer({ tickRate = 60, rng, dataDir, adminPin, adminLocalByp
     if (url.pathname === '/api/info') {
       // where phones should connect: the big screen uses this to build its QR code
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ ips: lanAddresses(), port: req.socket.localPort }));
+      const playing = [...rooms.values()].reduce((n, r) => n + r.members.filter((m) => isPerson(m) && !m.away).length, 0); // to see, before an update restarts the server, whether anybody is in a game
+      res.end(JSON.stringify({ ips: lanAddresses(), port: req.socket.localPort, playing }));
       return;
     }
     if (url.pathname === '/api/games') {

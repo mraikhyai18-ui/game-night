@@ -92,7 +92,7 @@ body.tv.tvlobby #bar { display:none; }
       const seated = room.members.filter((m) => m.seat >= 0);
       const vip = room.members.find((m) => m.id === room.host);
       const jh = joinHost();
-      const url = jh.host ? `http://${jh.host}/?room=${room.code}` : '';
+      const url = jh.host ? `${isLocalHost() ? 'http:' : location.protocol}//${jh.host}/?room=${room.code}` : ''; // (online it's https)
       let slots = '';
       for (let i = 0; i < max; i++) {
         const m = seated[i];
@@ -116,7 +116,7 @@ body.tv.tvlobby #bar { display:none; }
               ${url ? `<div class="tvl-or">or type this on your phone</div><div class="tvl-url" id="tvUrl">${esc(jh.host)}</div>` : ''}
               <div class="tvl-code">Room code<b id="tvCode">${esc(room.code)}</b></div>
             </div>
-            <div class="tvl-txt">${url ? '<div class="tvl-net">📶 Phones must be on the same Wi-Fi as this screen.</div>' : ''}
+            <div class="tvl-txt">${url && location.protocol !== 'https:' ? '<div class="tvl-net">📶 Phones must be on the same Wi-Fi as this screen.</div>' : ''}
               ${jh.many ? `<div class="tvl-net">Phones can't connect? <button data-act="ip">Try another address</button></div>` : ''}</div>
             ${jh.warn ? `<div class="tvl-warn tvl-foot">${esc(jh.warn)}</div>` : ''}
           </div>

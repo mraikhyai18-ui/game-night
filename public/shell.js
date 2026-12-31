@@ -106,20 +106,21 @@ window.GN = (() => {
   function join(msg) {
     const name = msg.name || $('name').value.trim() || 'Player';
     if (!msg.name) { try { localStorage.setItem('gn-name', name); } catch {} }
-    $('err').textContent = '';
+    oops('');
     audio.unlock();
     msg = { t: 'join', name, ...msg };
-    if (!msg.watch && phoneSeat()) msg.key = phoneSeat().key; // still have a seat there? then it's that one
+    if (!msg.watch && !asNew && phoneSeat()) msg.key = phoneSeat().key; // still have a seat there? then it's that one
     joining = { msg, since: Date.now() };
+    drawInvite();
     if (ws && ws.readyState === 1 && Date.now() - heard < 5000) rawSend(msg); else connect(() => rawSend(msg));
     clearTimeout(joinTimer);
     joinTimer = setTimeout(() => { if (joining && ws && ws.readyState === 1) connect(() => rawSend(msg)); }, 5000); // open, but no reply: that connection was no good
   }
-  const answered = () => { joining = null; clearTimeout(joinTimer); };
+  const answered = () => { joining = null; clearTimeout(joinTimer); drawInvite(); };
   function joinFailed() { // keep trying for a while: a free server that has gone to sleep needs about a minute to wake up
     const { msg, since } = joining, giveUp = Date.now() - since > 75000;
     const text = giveUp ? 'Could not reach the game. Check your connection and try again.' : 'Can\'t reach the game yet. Still trying…';
-    if ($('err').textContent !== text) { $('err').textContent = text; toast(text); }
+    if ($('err').textContent !== text) { oops(text); if (!invited()) toast(text); }
     clearTimeout(joinTimer);
     if (giveUp) answered(); else joinTimer = setTimeout(() => { if (joining) connect(() => rawSend(msg)); }, 2000);
   }
@@ -291,7 +292,7 @@ window.GN = (() => {
         answered();
         if (screenFallback) { screenFallback = false; openScreen(screenGame); break; }
         if (mine) { mine = null; goHome({ text: m.msg }); break; } // a big screen whose room is gone
-        $('err').textContent = m.msg; toast(m.msg); break;
+        oops(m.msg); if (invited()) lookUp(); else toast(m.msg); break;
       case 'pong': rtt = performance.now() - m.ts; $('net').textContent = `${Math.round(rtt)} ms`; break;
     }
   }
@@ -383,7 +384,8 @@ window.GN = (() => {
     $('room').classList.add('hidden');
     $('home').classList.remove('hidden');
     $('panel').classList.add('hidden');
-    $('err').textContent = '';
+    closeInvite();
+    oops('');
     try { history.replaceState(null, '', location.pathname); } catch {}
     drawCard(note || null);
     try { scrollTo(0, 0); } catch {}
@@ -564,14 +566,16 @@ window.GN = (() => {
   function drawCard(n) {
     if (n !== undefined) note = n;
     const g = kept && (games.find((x) => x.id === kept.game) || { icon: '', name: kept.game });
-    const key = JSON.stringify(note ? [note.text, note.label] : kept ? [kept.key, kept.live] : '');
+    const here = !!kept && invited() && kept.code === inviteCode; // the link they opened is for the game they're already in
+    const key = JSON.stringify(note ? [note.text, note.label] : kept ? [kept.key, kept.live, here, asNew] : '');
     if (key !== cardKey) {
       cardKey = key;
-      $('card').classList.toggle('hidden', !note && !kept);
+      $('card').classList.toggle('hidden', !note && (!kept || (here && asNew)));
       $('card').innerHTML = note ? `<p>${esc(note.text)}</p><div class="row">${note.label ? `<button class="btn primary" data-c="go">${esc(note.label)}</button>` : ''}<button class="btn" data-c="ok">OK</button></div>`
         : kept ? `<h3>${g.icon} ${esc(g.name)}</h3><p>${kept.live ? `You're still in this game as <b>${esc(kept.name)}</b>, maybe in another tab.` : `Your seat is kept for <b data-left></b>, ${esc(kept.name)}.`}</p>
-          <div class="row"><button class="btn primary" data-c="back">${kept.live ? 'Play here' : 'Rejoin'}</button>${kept.live ? '' : '<button class="btn" data-c="quit">Give it up</button>'}</div>` : '';
+          <div class="row${here ? ' stack' : ''}"><button class="btn primary" data-c="back">${kept.live ? 'Play here' : 'Rejoin'}</button>${here ? '<button class="btn" data-c="new">I\'m someone else</button>' : kept.live ? '' : '<button class="btn" data-c="quit">Give it up</button>'}</div>` : '';
     }
+    drawInvite();
     const el = $('card').querySelector('[data-left]');
     if (el) { const s = Math.max(0, kept.left - Math.floor((Date.now() - keptAt) / 1000)); el.textContent = clock(s); if (!s) checkSeat(); }
   }
@@ -581,6 +585,7 @@ window.GN = (() => {
     if (act === 'go') { const go = note.go; drawCard(null); go(); }
     else if (act === 'ok') drawCard(null);
     else if (act === 'back') { const s = kept; kept = null; drawCard(); takeSeat(s); getBack(); }
+    else if (act === 'new') { asNew = true; $('inName').value = ''; oops(''); drawCard(); $('inName').focus(); } // two people on one laptop or phone
     else if (act === 'quit') { askSeat({ key: kept.key, quit: true }); save(PHONE, 'gn-seat', null); kept = null; drawCard(); }
   };
   function openSheet(g) {
@@ -598,7 +603,7 @@ window.GN = (() => {
   $('shCreate').onclick = () => join({ mode: 'create', game: pickedGame.id });
   $('joinBtn').onclick = () => {
     const code = $('code').value.trim().toUpperCase();
-    if (code.length !== 4) { $('err').textContent = 'Room codes are 4 characters.'; return; }
+    if (code.length !== 4) { oops('Room codes are 4 characters.'); return; }
     join({ mode: 'code', code });
   };
   $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
@@ -612,8 +617,67 @@ window.GN = (() => {
   }
   $('tvStart').onclick = () => openScreen('kithba');
   $('tvStartNk').onclick = () => openScreen('nukta');
-  $('jhPlay').onclick = () => $('joinBtn').click();
-  $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('joinHero').classList.contains('hidden')) $('joinBtn').click(); });
+
+  // ---------- invited: somebody opened a room's link or scanned its QR code ----------
+  // They get a page of their own, with only that game: who's in, a box for their name and one button.
+  let inviteCode = '', invite = null, sameName = ''; // invite: what the server says about the room, null until it has
+  let asNew = false; // this browser has a seat in that room already, but it's somebody else who wants to join
+  const invited = () => !!inviteCode;
+  const oops = (text) => { $('err').textContent = text; $('inErr').textContent = text; };
+  function openInvite(code) {
+    inviteCode = code; asNew = false;
+    $('home').classList.add('invited');
+    for (const id of ['invite', 'inHome']) $(id).classList.remove('hidden');
+    $('inName').value = $('name').value;
+    drawInvite();
+    if (!$('inName').value) setTimeout(() => { try { $('inName').focus(); } catch {} }, 100);
+  }
+  function closeInvite() { // on to the ordinary home page
+    if (!invited()) return;
+    $('name').value = $('inName').value.trim() || $('name').value;
+    $('code').value = invite && invite.ok ? inviteCode : '';
+    inviteCode = ''; invite = null; asNew = false;
+    $('home').classList.remove('invited');
+    for (const id of ['invite', 'inHome']) $(id).classList.add('hidden');
+    drawCard();
+  }
+  async function lookUp() { // which game is it, and who's in?
+    const code = inviteCode;
+    let r; try { r = await (await fetch(`/api/room?code=${encodeURIComponent(code)}`, { cache: 'no-store' })).json(); } catch { return; } // no connection: the box works as soon as there is one
+    if (inviteCode === code) { invite = r; drawInvite(); }
+  }
+  function drawInvite() {
+    if (!invited()) return;
+    const r = invite, gone = !!r && !r.ok, g = r && games.find((x) => x.id === r.game), names = r && r.ok ? r.players.map((p) => p.name) : [];
+    const who = gone ? 'Everybody has left, or the game was restarted. Ask for a new link, or start a game yourself.'
+      : !r ? 'You\'re invited.'
+      : (!names.length ? 'You\'re the first one in, so you start the game.' : `<b>${esc(listOf(names))}</b> ${names.length > 1 ? 'are' : 'is'} already in.`)
+        + (r.full ? ' All the seats are taken, so you\'ll watch until one is free.' : '');
+    const put = (id, html) => { if ($(id).innerHTML !== html) $(id).innerHTML = html; };
+    $('invite').classList.toggle('hidden', !!kept && kept.code === inviteCode && !asNew); // they're in it already: the card above says so, and takes them back
+    $('invite').dataset.game = g ? g.id : '';
+    $('invite').classList.toggle('gone', gone);
+    put('inIc', gone ? '🚪' : g ? g.icon : '🎲');
+    put('inGame', gone ? 'This room has closed' : g ? esc(g.name) : 'Join the game');
+    put('inCode', esc(inviteCode));
+    put('inWho', who);
+    put('inJoin', joining ? 'Joining…' : r && r.full ? 'Watch' : 'Join');
+    $('inJoin').disabled = !!joining;
+  }
+  $('invite').onsubmit = (e) => { // (a tap on the button, or Go on the phone's keyboard)
+    e.preventDefault();
+    if (joining || !invited()) return;
+    const box = $('inName'), name = box.value.trim(), low = name.toLowerCase();
+    const ask = (text) => { oops(text); box.focus(); box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake'); };
+    if (!name) { ask('Type your name first.'); return; }
+    // two people with one name are hard to tell apart, so say so once. (If the other one is away, the server asks whether it's them.)
+    const twin = sameName !== low && invite && invite.ok && invite.players.find((p) => !p.away && p.name.toLowerCase() === low);
+    if (twin) { sameName = low; ask(`${twin.name} is already in this game. Add a letter so people can tell you apart, or tap again to keep the name.`); return; }
+    $('name').value = name; box.blur();
+    join({ mode: 'code', code: inviteCode });
+  };
+  $('inName').addEventListener('input', () => oops(''));
+  $('inHome').onclick = () => { closeInvite(); oops(''); try { history.replaceState(null, '', location.pathname); scrollTo(0, 0); } catch {} refreshTables(); };
 
   const SECTIONS = [
     { id: 'party', title: 'Party games', sub: 'Quick, physical, tap-and-go' },
@@ -647,6 +711,7 @@ window.GN = (() => {
 
   async function refreshTables() {
     if ($('home').classList.contains('hidden')) return;
+    if (invited()) { await lookUp(); checkSeat(); return; }
     try {
       const list = await (await fetch('/api/rooms')).json();
       const ul = $('tables');
@@ -672,22 +737,11 @@ window.GN = (() => {
   try { $('name').value = localStorage.getItem('gn-name') || ''; } catch {}
   const preset = new URLSearchParams(location.search).get('room');
   const params0 = new URLSearchParams(location.search);
-  if (preset) $('code').value = preset.toUpperCase();
-  if (preset && params0.get('tv') !== '1') {
-    // arrived from a QR code or shared link: make joining one obvious step
-    $('jhCode').textContent = preset.toUpperCase();
-    $('joinHero').classList.remove('hidden');
-    // name box goes inside the card, above Play; the "host on a big screen" pitch isn't for this phone
-    const lab = document.querySelector('label[for="name"]');
-    $('joinHero').insertBefore(lab, $('jhPlay')); $('joinHero').insertBefore($('name'), $('jhPlay'));
-    lab.style.marginTop = '12px';
-    $('tvSec').classList.add('hidden');
-    setTimeout(() => { if (!$('name').value) try { $('name').focus(); } catch {} }, 100);
-  }
   // This tab was in a game when it was reloaded, or when the phone threw the page away to save memory: straight back in
   const tabSeat = load(TAB, 'gn-seat'), isTvPage = params0.get('tv') === '1' || params0.has('screen');
   const resume = !isTvPage && tabSeat && tabSeat.key && (!preset || preset.toUpperCase() === tabSeat.code) ? tabSeat : null;
   if (resume) takeSeat(resume);
+  else if (preset && !isTvPage) openInvite(preset.trim().toUpperCase());
   const ready = new Promise((r) => { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', r); else r(); }); // the games' own scripts come after this one
   Promise.all([loadGames(), ready]).then(() => {
     refreshTables();

@@ -58,7 +58,6 @@
   .tvsec .steps { display: flex; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; font-size: 12.5px; color: #ffe0e4; flex-wrap: wrap; }
   .tvsec .steps li { background: rgba(0,0,0,.22); border-radius: 999px; padding: 4px 10px; }
   .joinhero { margin: 0 0 14px; padding: 14px; border-radius: 16px; background: var(--panel-2); border: 1px solid var(--accent); }
-  .joinhero b.c { color: var(--accent); letter-spacing: .15em; }
   .joinhero .btn { margin-top: 10px; }
   #card h3 { margin: 0; font-size: 20px; }
   #card p { margin: 4px 0 0; }
@@ -185,10 +184,15 @@
   <h1>LAN <span>Game Night</span></h1>
   <p class="sub">Phone games for everyone on the same Wi-Fi.</p>
   <div id="card" class="joinhero hidden"></div>
-  <div id="joinHero" class="joinhero hidden">
-    <div>You're joining room <b class="c" id="jhCode"></b>. Type your name and tap <b>Play</b>.</div>
-    <button class="btn primary block" id="jhPlay">Play</button>
-  </div>
+  <form id="invite" class="hidden" novalidate>
+    <div class="top"><span class="ic" id="inIc">🎲</span><div><h2 id="inGame">Join the game</h2><span class="rm">Room <b id="inCode"></b></span></div></div>
+    <p id="inWho">You're invited.</p>
+    <label for="inName">Your name</label>
+    <input id="inName" type="text" maxlength="16" dir="auto" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="go" placeholder="Type your name">
+    <p id="inErr" role="alert"></p>
+    <button class="btn block" id="inJoin" type="submit">Join</button>
+  </form>
+  <button id="inHome" class="hidden" type="button">See all the games</button>
   <label class="cap" for="name">Your name</label>
   <input id="name" type="text" maxlength="16" autocomplete="nickname" placeholder="e.g. Mo">
   <div id="tvSec">

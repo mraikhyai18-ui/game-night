@@ -56,6 +56,7 @@ The whole suite uses one style, **Sticker Pop (dark)**, in `public/theme.css`: d
 ## Playing
 
 - Pick a game → **Quick match** (joins anyone waiting for that game) or **Private room** (gives a 4-letter code to share). Open tables also show on the home screen.
+- **Joining by link or QR code:** it opens a page with only that game on it: who's already in, a box for your name and one button. Your phone remembers the name for next time. Opening the link again in a browser that's already playing offers that seat back (*Play here*); *I'm someone else* brings up the name box for a second person.
 - 2-player games start as soon as the second person joins. Quick Draw, Kithba, Nukta, Khamsa, Shilla and Jibna have a lobby; the 👑 host taps **Start**.
 - **Game length:** in games that have rounds, the host picks how long a game lasts. They choose it in the lobby, or on the end screen before *Play again* or *Rematch*. Everyone else, and the TV, sees the choice. It can't be changed mid-game.
 
@@ -273,7 +274,7 @@ The host computer runs the physics on a background thread and sends every phone 
 - `games/kithba-store.js`, `admin.js`, `public/admin.html`: your questions, the admin API and page
 - `public/vendor/qrcode.js`: QR code generator (Kazuhiko Arase, MIT) for the big-screen lobby
 - `data/` (created on first run): your questions, what's been played, and the admin PIN — back this folder up if you care about your questions
-- `test/`: `npm test` (Node 22+) runs 172 rule, physics, AI, admin, chat and multiplayer tests
+- `test/`: `npm test` (Node 22+) runs 173 rule, physics, AI, admin, chat and multiplayer tests
 
 ## Adding a game
 

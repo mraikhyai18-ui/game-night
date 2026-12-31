@@ -36,10 +36,41 @@ input::placeholder { color: var(--muted); }
 .card b { font-size: 19px; font-weight: 700; }
 .card small { color: inherit; opacity: .8; font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .card .ppl { color: var(--dark); background: rgba(255,255,255,.7); border: 2px solid var(--ink); border-radius: 999px; padding: 2px 9px; align-self: flex-start; font-weight: 700; font-size: 11.5px; }
-.card[data-game=pong] { background: #4cc9f0; } .card[data-game=battleship] { background: #8b9bff; } .card[data-game=cornhole] { background: #ffb020; }
-.card[data-game=kithba] { background: #ff6b81; } .card[data-game=nukta] { background: #b388ff; } .card[data-game=connect4] { background: #ffd23f; }
-.card[data-game=quickdraw] { background: #ff9154; }
-.card[data-game=khamsa] { background: #ff8ad1; } .card[data-game=shilla] { background: #5ec8ff; } .card[data-game=jibna] { background: #ffe07a; }
+.card[data-game] { background: var(--c); }
+[data-game=pong] { --c: #4cc9f0; } [data-game=battleship] { --c: #8b9bff; } [data-game=cornhole] { --c: #ffb020; }
+[data-game=kithba] { --c: #ff6b81; } [data-game=nukta] { --c: #b388ff; } [data-game=connect4] { --c: #ffd23f; }
+[data-game=quickdraw] { --c: #ff9154; }
+[data-game=khamsa] { --c: #ff8ad1; } [data-game=shilla] { --c: #5ec8ff; } [data-game=jibna] { --c: #ffe07a; }
+/* invited by a link or a QR code: nothing on the page but that game, who's in, your name and one button */
+#home.invited > :not(h1, #card, #invite, #inHome) { display: none !important; }
+#home.invited h1 { font-size: 27px; margin-bottom: 18px; }
+#invite { background: var(--c, #ffd23f); color: var(--dark); border: 2.5px solid var(--ink); border-radius: 26px; box-shadow: 0 6px 0 var(--ink), inset 0 0 0 2px rgba(255,255,255,.3); padding: 18px 18px 20px; }
+#invite .top { display: flex; align-items: center; gap: 14px; }
+#invite .ic { flex: none; width: 66px; height: 66px; display: grid; place-items: center; font-size: 37px; line-height: 1; background: #fff; border: 2.5px solid var(--ink); border-radius: 19px; }
+#invite h2 { margin: 0; font-size: 31px; line-height: 1.08; font-weight: 700; }
+#invite .rm { display: inline-block; margin-top: 6px; padding: 1px 11px; font-size: 13.5px; font-weight: 600; background: rgba(255,255,255,.7); border: 2px solid var(--ink); border-radius: 999px; }
+#invite .rm b { letter-spacing: .12em; }
+#inWho { margin: 14px 0 0; font-size: 17px; line-height: 1.35; }
+#invite label { display: block; margin: 16px 0 6px; font-size: 17px; font-weight: 700; }
+#invite input { background: #fff; color: var(--dark); font-size: 21px; padding: 13px 16px; border-radius: 17px; box-shadow: inset 0 3px 0 rgba(8,5,26,.1); }
+#invite input:focus { border-color: var(--ink); box-shadow: 0 0 0 4px #fff; }
+#invite input::placeholder { color: rgba(26,16,48,.45); }
+#invite input.shake { animation: inShake .4s; }
+@keyframes inShake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+#inErr { margin: 9px 2px 0; font-size: 15px; line-height: 1.3; font-weight: 700; } #inErr:empty { display: none; }
+#invite .btn { margin-top: 14px; min-height: 58px; font-size: 20px; background: var(--dark); }
+/* short screens, and phones with the keyboard open: the button has to stay in view */
+@media (max-height: 520px) {
+  #home.invited { padding-top: 10px; } #home.invited h1 { display: none; }
+  #invite { padding: 12px 14px 15px; border-radius: 22px; } #invite .top { gap: 11px; } #invite .ic { width: 48px; height: 48px; font-size: 27px; border-radius: 14px; }
+  #invite h2 { font-size: 24px; } #invite .rm { margin-top: 3px; font-size: 12.5px; } #inWho { margin-top: 9px; font-size: 15px; line-height: 1.25; }
+  #invite label { margin: 9px 0 4px; font-size: 15px; } #invite input { font-size: 19px; padding: 9px 14px; } #inErr { margin-top: 6px; font-size: 14px; } #invite .btn { margin-top: 10px; min-height: 48px; font-size: 18px; }
+  #inHome { margin-top: 12px; }
+}
+#inHome { display: block; margin: 18px auto 0; padding: 12px 16px; background: none; border: 0; color: var(--muted); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+#card .row.stack { flex-direction: column; } #card .row.stack .btn { width: 100%; flex: none; }
+#invite.gone { --c: #b9b0de; } #invite.gone :is(label, input, .btn, .rm, #inErr) { display: none; }
+#invite.gone + #inHome { width: 100%; padding: 15px; border: 2.5px solid var(--ink); border-radius: 16px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; box-shadow: 0 4px 0 var(--ink); }
 /* big-screen blocks */
 .tvsec, .tvsec.nk { border: 2.5px solid var(--ink) !important; box-shadow: 0 5px 0 var(--ink); border-radius: 22px; color: var(--dark); background: #ff6b81 !important; }
 .tvsec.nk { background: #b388ff !important; }
