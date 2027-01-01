@@ -7,7 +7,8 @@ GN.register('nukta', (root, api, kept) => {
       .nk { position:absolute; inset:0; overflow-y:auto; overflow-x:hidden; color:#fff;
         background: radial-gradient(circle at 80% -10%, rgba(255,210,63,.28), transparent 50%), radial-gradient(circle at 0% 100%, rgba(0,200,180,.18), transparent 50%), #1d0b33; }
       .nk-in { max-width:640px; margin:0 auto; padding:12px 14px 28px; }
-      body.tv .nk-in { max-width:1180px; padding:24px 32px; }
+      /* (the shared screen: sizes for a width of 1100, which lobby.fit then makes bigger or smaller) */
+      body.tv .nk-in { max-width:1164px; padding:20px 32px 24px; } body.tv .nk.tall .nk-in { max-width:700px; padding:16px 24px 20px; }
       .nk-top { display:flex; align-items:center; gap:10px; font-size:13px; color:#d9c8f5; }
       .nk-top b { color:#fff; }
       .nk-mult { background:#ffd23f; color:#2b1500; border-radius:999px; padding:3px 10px; font-weight:900; }
@@ -85,9 +86,15 @@ GN.register('nukta', (root, api, kept) => {
       body.tv .nk-big { font-size:84px; }
       .nk-big small { display:block; font-size:16px; color:#d9c8f5; font-weight:600; margin-top:10px; }
       body.tv .nk-big small { font-size:26px; }
+      body.tv .nk-row { justify-content:center; } body.tv .nk-btn { font-size:19px; } body.tv .nk-bar { height:7px; } body.tv .nk-q small { font-size:16px; } body.tv .nk-fopt small { font-size:17px; } body.tv .nk-fopt .cnt { font-size:26px; } body.tv .nk-pl i { width:30px; height:30px; font-size:16px; }
+      body.tv .nk.tall .nk-vs { grid-template-columns:minmax(0, 1fr); gap:46px; } body.tv .nk.tall .nk-ans { min-height:130px; padding:24px; }
+      body.tv .nk-board.many { grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); grid-template-rows:repeat(var(--rows), auto); }
+      body.tv .nk-end { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:0 22px; align-items:start; } body.tv .nk-end.many, body.tv .nk-end.solo, body.tv .nk.tall .nk-end { grid-template-columns:minmax(0, 1fr); } body.tv .nk-end.solo { max-width:760px; margin:0 auto; } body.tv .nk-end .nk-aw { margin-top:14px; } body.tv .nk-aw div { font-size:17px; } body.tv .nk-aw b { font-size:22px; } body.tv .nk-champ { font-size:52px; margin-top:0; } body.tv .nk-champ small { font-size:22px; margin-top:2px; }
       .nk-best { margin-top:16px; background:#fff; color:#1d0b33; border-radius:20px; padding:18px; text-align:center; }
       .nk-best .q { font-size:13px; color:#6c4fb0; font-weight:700; }
       .nk-best .a { font-size:24px; font-weight:950; margin:6px 0; }
+      body.tv .nk-end .nk-best { margin-top:10px; padding:14px 18px; } body.tv .nk-best .q { font-size:17px; } body.tv .nk-best .a { font-size:28px; }
+      body.tv .nk-in .nk-cats, body.tv .nk-in .nk-cats h4, body.tv .nk-in .gset, body.tv .nk-in .gset h4 { text-align:center; } body.tv .nk-in .nk-chips, body.tv .nk-in .gset .opts { justify-content:center; } body.tv .nk-in .nk-cats h4, body.tv .nk-in .gset h4, body.tv .nk-in .gset button { font-size:16px; } body.tv .nk-foot { position:sticky; bottom:0; margin-top:12px; } body.tv .nk-foot .nk-btn { font-size:24px; padding:13px 34px; }
       .nk-cats { margin:14px 0 4px; text-align:left; }
       .nk-cats h4 { margin:0 0 6px; font-size:13px; color:#d9c8f5; font-weight:700; }
       .nk-chips { display:flex; gap:6px; flex-wrap:wrap; }
@@ -99,7 +106,7 @@ GN.register('nukta', (root, api, kept) => {
       .nk-catwarn { font-size:12.5px; color:#ffcf6b; margin-top:6px; }
       .tvl .nk-cats { margin-top:4px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
       .tvl .nk-cats h4 { margin:0; font-size:15px; color:#d9c8f5; }
-      .tvl .nk-cat { font-size:clamp(13px, 2vh, 20px); padding:4px 10px; }
+      .tvl .nk-cat { font-size:clamp(13px, 2vh, 20px); padding:4px 10px; } .tvl .nk-cat small { display:none; } .tvl button.nk-cat { padding:6px 12px; } .tvl .tvl-slot { min-height:clamp(46px, 7.8vh, 74px); }
       .nk-wave { height:14px; margin:10px 0; background: radial-gradient(circle at 10px -4px, transparent 12px, #ffd23f 13px) 0 0 / 20px 14px repeat-x; opacity:.9; }
     </style>
     <div class="nk"><div class="nk-in" id="nkIn"></div></div>`;
@@ -111,15 +118,15 @@ GN.register('nukta', (root, api, kept) => {
   const isScreen = () => document.body.classList.contains('tv');
   const lobby = GN.screenLobby(api, {
     logo: 'NUKTA', arabic: 'نكتة', tagline: 'Write the funniest answer. Win the vote. Get the laughs.',
-    divider: '<div class="nk-wave" style="margin:0"></div>', rerender: () => render(true), extra: () => catsHtml('tv'), extraLeft: true,
+    divider: '<div class="nk-wave" style="margin:0"></div>', rerender: () => render(true), extra: () => catsHtml(), extraLeft: true, votes: true,
     theme: { ink: '#1d0b33', shadow: '#b88a00', accent: '#7b2ff7', soft: '#d9c8f5', mute: '#5b4a7a', logo2: '#ffd23f', faint: '#8b7aa8' },
   });
 
-  // ---------- categories (the VIP picks them in the lobby or on the end screen) ----------
-  function catsHtml(where) {
+  // ---------- categories (the host picks them in the lobby or on the end screen) ----------
+  function catsHtml() {
     const c = v && v.cats;
     if (!c || !c.list.length) return '';
-    const host = api.isHost && where !== 'tv';
+    const host = api.isHost;
     const chips = c.list.map((x) => (host
       ? `<button class="nk-cat ${x.on ? 'on' : ''} ${x.adult ? 'adult' : ''}" data-cat="${esc(x.id)}" aria-pressed="${x.on}">${esc(x.icon)} ${esc(x.name)}<small>${x.n}</small></button>`
       : x.on ? `<span class="nk-cat ro on ${x.adult ? 'adult' : ''}">${esc(x.icon)} ${esc(x.name)}</span>` : '')).join('');
@@ -149,6 +156,7 @@ GN.register('nukta', (root, api, kept) => {
       ${timed ? `<div class="nk-bar"><i style="width:${pct}%"></i></div>` : ''}`;
   }
   const chips = () => (v.players ? `<div class="nk-players">${v.players.map((p) => `<span class="nk-pl ${p.done ? 'done' : ''}" ${api.nap(p.id)}>${avatar(p.id, p.name)}${esc(p.name)}${p.id === api.me ? ' (you)' : ''}${p.done ? ' ✓' : ''}</span>`).join('')}</div>` : '');
+  const boardDiv = (n) => `<div class="nk-board ${n > 6 ? 'many' : ''}" style="--rows:${Math.ceil(n / 2)}">`;
   const hostSkip = () => (api.isHost && ['write', 'vote', 'fwrite', 'fvote'].includes(v.phase) ? '<div class="nk-row"><button class="nk-btn ghost" data-act="skip">⏭ Skip the wait</button></div>' : '');
   const pending = () => (v.tasks || []).find((t) => !t.answer);
 
@@ -231,6 +239,7 @@ GN.register('nukta', (root, api, kept) => {
 
   function render(force) {
     if (!v) return;
+    if (isScreen() && v.phase === 'lobby') { lastKey = ''; lobby.draw(box); lobby.fit(box); return; }
     // Only rebuild the screen when its structure changes. The clock, vote counters and "done" chips
     // are patched in place, so a tap that lands mid-update is never lost and the text box keeps focus.
     const k = JSON.stringify([v.phase, v.n, v.tasks && v.tasks.map((t) => !!t.answer), v.match && v.match.myVote, v.final && v.final.myVotes, api.isHost, v.phase === 'scores' || v.phase === 'over' ? v.left : 0, v.cats && v.cats.list.map((x) => x.on).join()]);
@@ -244,7 +253,6 @@ GN.register('nukta', (root, api, kept) => {
     lastKey = k;
     let h = '';
     switch (v.phase) {
-      case 'lobby': h = isScreen() ? lobby.html() : ''; break;
       case 'intro': {
         const r = v.round;
         h = `<div class="nk-big">${esc(r.name)}<small>${r.final ? `Everyone answers the same prompt. You get 3 votes to share out. Every vote is worth ${v.points.vote}.`
@@ -256,24 +264,25 @@ GN.register('nukta', (root, api, kept) => {
       case 'fvote': case 'fresult': h = finalScreen(); break;
       case 'scores':
         h = `<div class="nk-h" style="text-align:center">${esc(v.round.name)} scores</div>
-          <div class="nk-board">${v.board.map((p, i) => `<div class="nk-brow ${p.id === api.me ? 'me' : ''}">${i + 1}. ${esc(p.name)}<b>${p.score.toLocaleString()}</b></div>`).join('')}</div>`;
+          ${boardDiv(v.board.length)}${v.board.map((p, i) => `<div class="nk-brow ${p.id === api.me ? 'me' : ''}">${i + 1}. ${esc(p.name)}<b>${p.score.toLocaleString()}</b></div>`).join('')}</div>`;
         break;
       case 'over': {
         const w = v.ranking[0], aw = v.awards || {};
         const card = (icon, title, a, one, many) => (a ? `<div>${icon} ${title}<b>${esc(a.name)}</b>${a.n} ${a.n === 1 ? one : many}</div>` : '');
         const tied = v.ranking.filter((p) => p.score === w.score);
-        h = `<div class="nk-big">🏆 ${tied.length > 1 ? `${tied.map((p) => esc(p.name)).join(' & ')} tie!` : `${esc(w.name)} wins!`}<small>${w.score.toLocaleString()} points${tied.some((p) => p.id === api.me) ? ' — mabrook!' : ''}</small></div><div class="nk-wave"></div>
-          <div class="nk-board">${v.ranking.map((p, i) => `<div class="nk-brow ${p.id === api.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][i] || (i + 1) + '.'} ${esc(p.name)}<b>${p.score.toLocaleString()}</b></div>`).join('')}</div>
-          <div class="nk-aw">${card('😂', 'Most NUKTAs', aw.nukta, 'clean sweep', 'clean sweeps')}${card('🗳️', 'Crowd favourite', aw.crowd, 'vote', 'votes')}${card('🥊', 'Most wins', aw.wins, 'matchup won', 'matchups won')}${card('🛟', 'Played it safe', aw.safe, 'safety quip', 'safety quips')}</div>
-          ${v.best ? `<div class="nk-best"><div class="q">${esc(v.best.q)}</div><div class="a" dir="auto">“${esc(v.best.text)}”</div><div class="q">Answer of the game · ${esc(v.best.by)} · ${v.best.votes} vote${v.best.votes === 1 ? '' : 's'}</div></div>` : ''}
-          ${catsHtml('over')}${api.settingsHtml('over')}
+        h = `<div class="nk-big nk-champ">🏆 ${tied.length > 1 ? `${tied.map((p) => esc(p.name)).join(' & ')} tie!` : `${esc(w.name)} wins!`}<small>${w.score.toLocaleString()} points${tied.some((p) => p.id === api.me) ? ' — mabrook!' : ''}</small></div><div class="nk-wave"></div>
+          <div class="nk-end ${v.ranking.length > 6 ? 'many' : Object.values(aw).some(Boolean) || v.best ? '' : 'solo'}">${boardDiv(v.ranking.length)}${v.ranking.map((p, i) => `<div class="nk-brow ${p.id === api.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][i] || (i + 1) + '.'} ${esc(p.name)}<b>${p.score.toLocaleString()}</b></div>`).join('')}</div>
+          <div><div class="nk-aw">${card('😂', 'Most NUKTAs', aw.nukta, 'clean sweep', 'clean sweeps')}${card('🗳️', 'Crowd favourite', aw.crowd, 'vote', 'votes')}${card('🥊', 'Most wins', aw.wins, 'matchup won', 'matchups won')}${card('🛟', 'Played it safe', aw.safe, 'safety quip', 'safety quips')}</div>
+          ${v.best ? `<div class="nk-best"><div class="q">${esc(v.best.q)}</div><div class="a" dir="auto">“${esc(v.best.text)}”</div><div class="q">Answer of the game · ${esc(v.best.by)} · ${v.best.votes} vote${v.best.votes === 1 ? '' : 's'}</div></div>` : ''}</div></div>
+          ${catsHtml()}${api.settingsHtml()}
           ${lobby.strip()}
-          <div class="nk-row" style="justify-content:center;margin-top:16px">${api.isHost ? '<button class="nk-btn" data-act="start">Play again (new prompts)</button>' : '<p class="nk-sub">Waiting for the VIP to start another game…</p>'}</div>`;
+          <div class="nk-row nk-foot" style="justify-content:center">${api.isHost ? '<button class="nk-btn" data-act="start">Play again (new prompts)</button>' : `<p class="nk-sub">Waiting for ${esc(api.hostName)} to start another game…</p>`}</div>`;
         break;
       }
     }
     box.innerHTML = h;
-    lobby.mark(box, v.phase === 'lobby');
+    lobby.mark(box, false); delete box.dataset.h;
+    lobby.fit(box, `${v.phase}${v.n}${v.match ? v.match.no : ''}`);
     const inp = box.querySelector('#nkAns');
     if (inp) {
       inp.addEventListener('input', () => { draft = inp.value; draftFor = Number(inp.dataset.mi); });
@@ -327,7 +336,7 @@ GN.register('nukta', (root, api, kept) => {
     room() { const a = document.activeElement; render(!(a && a.id === 'nkAns')); }, // never pull the text box from under someone's thumbs
     keep: () => (v && draft ? { n: v.n, draft, draftFor } : null), // a half-written answer survives a reconnect
     ownLobby: () => isScreen() && v && v.phase === 'lobby',
-    panelExtra: () => (v && v.phase === 'lobby' ? catsHtml('panel') : ''),
+    panelExtra: () => (v && v.phase === 'lobby' ? catsHtml() : ''),
     panelClick: (e) => catClick(e),
     destroy() { lobby.destroy(); },
   };

@@ -251,7 +251,7 @@ test('invitations: a link or QR code can show its game and who is in before anyo
     const { cs: [a, b], code } = await pair(srv, 'khamsa');
     a.send({ t: 'bot', op: 'add' }); await a.wait((m) => m.t === 'room' && m.members.length === 3);
     const tv = client(srv.port); await tv.ready; tv.send({ t: 'join', name: '📺 Screen', mode: 'code', code, watch: true }); await tv.wait((m) => m.t === 'joined');
-    assert.deepEqual(await ask(code), { ok: true, code, game: 'khamsa', players: [{ name: 'P0' }, { name: 'P1' }], full: false }, 'people only: no computers, no TV; a private room too');
+    assert.deepEqual(await ask(code), { ok: true, code, game: 'khamsa', players: [{ name: 'P0' }, { name: 'P1' }], full: false, screen: false }, 'people only: no computers, no TV; a private room too');
     assert.equal((await ask(` ${code.toLowerCase()} `)).code, code);
     for (const wrong of ['ZZZZ', '', '%00', 'x'.repeat(3000)]) assert.deepEqual(await ask(wrong), { ok: false });
     assert.equal(await playing(), 2);
@@ -325,61 +325,158 @@ async function adminCall(srv, method, p, body, pin) {
   return { status: res.status, ...j };
 }
 
-test('big screen (Jackbox-style): TV opens the room, first phone is VIP, room survives phones leaving', async () => {
+// a device that hosts: the shared screen, with the crown
+async function hosting(srv, game) {
+  const tv = client(srv.port); await tv.ready;
+  tv.send({ t: 'join', name: '📺 Screen', mode: 'screen', game, watch: true });
+  const j = await tv.wait((m) => m.t === 'joined');
+  return { tv, code: j.code, key: j.key, id: j.you, room: srv.rooms.get(j.code) };
+}
+async function joins(srv, code, name, more = {}) {
+  const c = client(srv.port); await c.ready; c.send({ t: 'join', name, mode: 'code', code, ...more });
+  const j = await c.wait((m) => m.t === 'joined'); c.id = j.you; c.key = j.key; c.joined = j;
+  return c;
+}
+const phaseIn = (room) => room.game.phase || room.game.match.state, hasRoom = (c, pred) => c.wait((m) => m.t === 'room' && pred(m));
+
+test('hosting: in every game a device can open a room, show it and start the game; nobody else can', async () => {
   const srv = await startServer();
   try {
-    const info = await (await fetch(srv.url + '/api/info')).json();
-    assert.equal(info.port, srv.port);
-    assert.ok(Array.isArray(info.ips));
-    const qr = await fetch(srv.url + '/vendor/qrcode.js');
-    assert.equal(qr.status, 200);
-    const tv = client(srv.port), a = client(srv.port), b = client(srv.port), c = client(srv.port);
-    await Promise.all([tv.ready, a.ready, b.ready, c.ready]);
-    // only games with a big-screen mode can be hosted this way
-    tv.send({ t: 'join', name: 'TV', mode: 'screen', game: 'connect4' });
-    await tv.wait((m) => m.t === 'error');
-    tv.send({ t: 'join', name: 'TV', mode: 'screen', game: 'kithba' });
-    const { code } = await tv.wait((m) => m.t === 'joined');
-    let r = await tv.wait((m) => m.t === 'room' && m.members.length === 1);
-    assert.equal(r.screen, true);
-    assert.equal(r.host, null);
-    assert.equal(r.members[0].seat, -1);
-    assert.equal(r.members[0].tv, true);
-    // QR link: phone joins by code and becomes the VIP; quick match also lands in this room
-    a.send({ t: 'join', name: 'Ali', mode: 'code', code });
-    const aj = await a.wait((m) => m.t === 'joined');
-    b.send({ t: 'join', name: 'Bee', mode: 'quick', game: 'kithba' });
-    const bj = await b.wait((m) => m.t === 'joined');
-    assert.equal(bj.code, code);
-    r = await tv.wait((m) => m.t === 'room' && m.members.length === 3);
-    assert.equal(r.host, aj.you);
-    assert.equal(r.members.filter((m) => m.seat >= 0).length, 2);
-    // only the VIP can start, and the screen gets the game
-    b.g({ a: 'start' });
-    await new Promise((res) => setTimeout(res, 150));
-    assert.equal(tv.latest().phase, 'lobby');
-    a.g({ a: 'start' });
-    await tv.wait((m) => m.t === 'v' && m.phase === 'intro');
-    // everyone leaves: the room stays open for the next group, back in the lobby
-    leaveAll([a, b]);
-    r = await tv.wait((m) => m.t === 'room' && m.members.length === 1);
-    assert.equal(r.host, null);
-    assert.ok(srv.rooms.has(code));
-    await tv.wait((m) => m.t === 'v' && m.phase === 'lobby');
-    c.send({ t: 'join', name: 'Cee', mode: 'code', code });
-    const cj = await c.wait((m) => m.t === 'joined');
-    r = await tv.wait((m) => m.t === 'room' && m.members.length === 2);
-    assert.equal(r.host, cj.you);
-    // the screen leaving with nobody else there closes the room
-    c.send({ t: 'leave' });
-    await tv.wait((m) => m.t === 'room' && m.members.length === 1);
-    tv.ws.close();
-    for (let i = 0; i < 40 && srv.rooms.has(code); i++) await new Promise((res) => setTimeout(res, 25));
-    assert.ok(!srv.rooms.has(code));
+    const qr = await fetch(srv.url + '/vendor/qrcode.js'); assert.equal(qr.status, 200);
+    for (const [game, mod] of Object.entries(GAMES)) {
+      const { tv, code, key, id, room } = await hosting(srv, game), max = mod.meta.max, n = Math.max(2, mod.meta.min);
+      const first = await hasRoom(tv, (m) => m.members.length === 1);
+      assert.ok(key.length >= 16); assert.equal(first.host, id, `${game}: the screen is in charge`); assert.equal(first.screen, true);
+      assert.deepEqual([first.members[0].seat, first.members[0].tv], [-1, true]);
+      tv.g({ a: 'start' }); await tv.wait((m) => m.t === 'toast' && /Nobody has joined yet/.test(m.msg));
+      const ps = []; for (let i = 0; i < n; i++) ps.push(await joins(srv, code, 'P' + i));
+      await hasRoom(tv, (m) => m.members.length === n + 1); await nap(60);
+      assert.equal(room.host, id, 'phones joining doesn\'t change that');
+      assert.ok(['lobby', 'waiting'].includes(phaseIn(room)), `${game} waits for Start, also with ${n} of ${max} in`);
+      ps[0].g({ a: 'start' }); await nap(60); assert.ok(['lobby', 'waiting'].includes(phaseIn(room)), `${game}: a player can't start it`);
+      tv.g({ a: 'start' }); for (let i = 0; i < 80 && ['lobby', 'waiting'].includes(phaseIn(room)); i++) await nap(25);
+      assert.ok(!['lobby', 'waiting'].includes(phaseIn(room)), `${game}: the screen starts it`);
+      const v = await tv.wait((m) => m.t === 'v' && !['lobby', 'waiting'].includes(m.phase)); assert.ok(v);
+      // everyone leaves: it stays open for the next group, and the screen stays in charge
+      leaveAll(ps); await tv.next((m) => m.t === 'room' && m.members.length === 1);
+      assert.equal(room.host, id); for (let i = 0; i < 80 && !['lobby', 'waiting'].includes(phaseIn(room)); i++) await nap(25);
+      assert.ok(['lobby', 'waiting'].includes(phaseIn(room)), game);
+      tv.send({ t: 'leave' }); await tv.wait((m) => m.t === 'lobby'); assert.ok(!srv.rooms.has(code), 'Exit with nobody there closes the room');
+      closeAll([tv, ...ps]);
+    }
   } finally { await srv.close(); }
 });
 
-test('nukta over the network: big screen, VIP adds a computer player, prompts stay private', async () => {
+test('hosting: only people with the code get in', async () => {
+  const srv = await startServer();
+  try {
+    const { tv, code } = await hosting(srv, 'kithba');
+    const q = client(srv.port); await q.ready; q.send({ t: 'join', name: 'Stranger', mode: 'quick', game: 'kithba' });
+    assert.notEqual((await q.wait((m) => m.t === 'joined')).code, code, 'quick match goes elsewhere');
+    await joins(srv, code, 'Ali');
+    assert.ok(!(await (await fetch(srv.url + '/api/rooms')).json()).some((r) => r.code === code), 'and it isn\'t on the list of open tables');
+    const seen = await (await fetch(`${srv.url}/api/room?code=${code}`)).json(); assert.deepEqual([seen.players, seen.screen], [[{ name: 'Ali' }], true]);
+    closeAll([tv, q]);
+  } finally { await srv.close(); }
+});
+
+test('hosting: another device can take over a room, if whoever runs it agrees', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b], code } = await pair(srv, 'khamsa'), room = srv.rooms.get(code), mo = room.host;
+    const tv = await joins(srv, code, '📺 Screen', { watch: true, host: true });
+    assert.equal(tv.key, '', 'not in charge yet'); await hasRoom(a, (m) => m.wants === tv.id); assert.equal(room.host, mo);
+    b.send({ t: 'crown', to: tv.id }); await nap(50); assert.equal(room.host, mo, 'only the host can hand it over');
+    a.send({ t: 'crown', no: true }); assert.match((await tv.wait((m) => m.t === 'toast')).msg, /P0 keeps the 👑/); await hasRoom(a, (m) => m.wants === null && m.members.length === 3);
+    assert.deepEqual([room.host, room.screen], [mo, false]);
+    // asked again, and this time it's a yes
+    tv.send({ t: 'crown', ask: true }); await a.next((m) => m.t === 'room' && m.wants === tv.id); a.send({ t: 'crown', to: tv.id });
+    const again = await tv.next((m) => m.t === 'joined'); assert.ok(again.key.length >= 16 && again.tv); await nap(40); assert.deepEqual([room.host, room.screen, room.wants], [tv.id, true, null]);
+    a.g({ a: 'start' }); await nap(50); assert.equal(room.game.phase, 'lobby'); tv.g({ a: 'start' }); await a.wait((m) => m.t === 'v' && m.phase === 'play');
+    assert.ok(a.latest().hand, 'and the one who ran it before plays on');
+    // the screen hands it to a phone, which then runs the game while the screen goes on showing it
+    tv.send({ t: 'crown', to: b.latest('joined').you }); await nap(50); assert.equal(room.host, b.latest('joined').you); assert.equal(room.screen, true);
+    // that phone leaves: the screen is in charge again, not just anybody
+    b.send({ t: 'leave' }); await nap(60); assert.equal(room.host, tv.id);
+    // the screen leaves: a person takes over, and the game goes on
+    tv.send({ t: 'leave' }); assert.equal((await a.wait((m) => m.t === 'left' && m.tv)).tv, true); await nap(40); assert.deepEqual([room.host, room.screen, room.game.phase], [mo, false, 'play']);
+    // whoever runs it isn't looking at their phone: a screen that wants to host doesn't have to wait for an answer
+    a.send({ t: 'here', on: false }); await nap(40); const tv2 = await joins(srv, code, '📺 Screen', { watch: true, host: true }); assert.equal(room.host, tv2.id); assert.ok(tv2.key);
+    a.send({ t: 'here', on: true }); await nap(40); assert.equal(room.host, tv2.id, 'and keeps it');
+    for (const bad of [{ to: 99999 }, { to: 'x' }, { to: tv2.id }, {}]) tv2.send({ t: 'crown', ...bad }); await nap(50); assert.equal(room.host, tv2.id);
+    closeAll([a, b, tv, tv2]);
+  } finally { await srv.close(); }
+});
+
+test('hosting: a screen that loses its connection keeps its room and its crown', async () => {
+  const srv = await startServer({ hostGrace: 0.15, hold: 1 });
+  try {
+    const { tv, code, key, id, room } = await hosting(srv, 'quickdraw');
+    // nobody has joined yet: still the same room, so the code people are typing stays right
+    drop(tv); await nap(80); assert.ok(srv.rooms.has(code)); const tv2 = await rejoin(srv, key); const back = await tv2.wait((m) => m.t === 'joined'); assert.deepEqual([back.you, back.tv, back.back], [id, true, true]); await nap(40); assert.equal(room.host, id);
+    const a = await joins(srv, code, 'Ali'), b = await joins(srv, code, 'Bee'); tv2.g({ a: 'start' }); await a.wait((m) => m.t === 'v' && m.phase !== 'lobby');
+    drop(tv2); await hasRoom(a, (m) => m.host === a.id); assert.ok(room.members.some((m) => m.id === id && m.away), 'a phone runs the game meanwhile');
+    const tv3 = await rejoin(srv, key); await tv3.wait((m) => m.t === 'joined'); await nap(60); assert.equal(room.host, id, 'and gives it back');
+    // gone for good: the room becomes an ordinary one
+    drop(tv3); const left = await a.wait((m) => m.t === 'left' && m.tv, 3000); assert.equal(left.why, 'late'); await nap(40); assert.deepEqual([room.screen, room.host], [false, a.id]);
+    const late = await rejoin(srv, key, { code }); assert.deepEqual(await late.wait((m) => m.t === 'gone'), { t: 'gone', open: true });
+    // a screen with an empty room that never comes back doesn't stay for ever
+    const h = await hosting(srv, 'pong'); drop(h.tv); await nap(1300); assert.ok(!srv.rooms.has(h.code));
+    closeAll([a, b, late]);
+  } finally { await srv.close(); }
+});
+
+test('hosting: whoever runs the room can turn the device in their hand into the shared screen', async () => {
+  const srv = await startServer();
+  try {
+    const { cs: [a, b, c], code } = await pair(srv, 'shilla', 3), room = srv.rooms.get(code), id = room.host, key = a.latest('joined').key;
+    b.send({ t: 'screen' }); await nap(40); assert.equal(room.screen, false, 'only the host can');
+    a.send({ t: 'screen' }); const j = await a.next((m) => m.t === 'joined'); assert.deepEqual([j.you, j.key, j.tv, j.back], [id, key, true, true]); await nap(40);
+    assert.deepEqual([room.host, room.screen, room.seats.filter(Boolean).length], [id, true, 2]); assert.deepEqual(room.members.map((m) => [m.name, !!m.watchOnly]), [['📺 Screen', true], ['P1', false], ['P2', false]]);
+    const mine = await joins(srv, code, 'P0'); await nap(40); assert.equal(room.seats.filter(Boolean).length, 3, 'their phone can join as a player');
+    a.g({ a: 'start' }); await b.wait((m) => m.t === 'v' && m.phase !== 'lobby'); assert.ok(a.latest().players && !a.latest().hand, 'the screen sees no cards');
+    closeAll([a, b, c, mine]);
+    // not in the middle of a game
+    const two = await pair(srv, 'connect4'), r2 = srv.rooms.get(two.code); two.cs[0].send({ t: 'screen' }); await two.cs[0].wait((m) => m.t === 'toast' && /between games/.test(m.msg)); assert.equal(r2.game.phase, 'play'); closeAll(two.cs);
+  } finally { await srv.close(); }
+});
+
+test('hosting: in two-player games the next in line plays the winner', async () => {
+  const srv = await startServer();
+  try {
+    for (const game of ['connect4', 'pong', 'battleship', 'cornhole']) {
+      const { tv, code, room } = await hosting(srv, game), G = room.game, names = () => room.seats.map((m) => m && m.name);
+      const over = (w) => { if (G.match) { G.match.state = 'over'; G.match.winner = w; } else { G.phase = 'over'; G.winner = w; } };
+      const ps = []; for (const n of ['Ali', 'Bee', 'Cee', 'Dee']) ps.push(await joins(srv, code, n));
+      await hasRoom(tv, (m) => m.members.length === 5); tv.g({ a: 'start' }); await nap(60); assert.ok(!['waiting', 'over'].includes(phaseIn(room)), game);
+      tv.send({ t: 'next' }); await nap(40); assert.deepEqual(names(), ['Ali', 'Bee'], 'not while they\'re playing');
+      over(1); ps[2].send({ t: 'next' }); await nap(40); assert.deepEqual(names(), ['Ali', 'Bee'], 'only the host says so');
+      tv.send({ t: 'next' }); await ps[2].wait((m) => m.t === 'toast' && /You're up/.test(m.msg)); await nap(40);
+      assert.deepEqual(names(), ['Cee', 'Bee'], `${game}: the loser makes room`); assert.ok(!['waiting', 'over'].includes(phaseIn(room)), `${game}: and it has begun`);
+      over(0); tv.send({ t: 'next' }); await nap(60); assert.deepEqual(names(), ['Cee', 'Dee']);
+      over(1); tv.send({ t: 'next' }); await nap(60); assert.deepEqual(names(), ['Ali', 'Dee'], 'whoever lost first is back first');
+      over(2); tv.send({ t: 'next' }); await nap(60); assert.deepEqual(names(), ['Ali', 'Bee'], 'a draw: whoever had been playing longest');
+      // another one for the same two: they can ask for it themselves, and so can the host
+      over(0); tv.g({ a: 'rematch' }); await nap(40); assert.ok(!['waiting', 'over'].includes(phaseIn(room)), game); over(0); ps[2].g({ a: 'rematch' }); await nap(40); assert.equal(phaseIn(room), 'over', 'watchers can\'t'); ps[0].g({ a: 'rematch' }); await nap(40); assert.notEqual(phaseIn(room), 'over');
+      leaveAll(ps); tv.send({ t: 'leave' }); await nap(40); assert.ok(!srv.rooms.has(code)); closeAll([tv, ...ps]);
+    }
+  } finally { await srv.close(); }
+});
+
+test('hosting: with the screen gone, two players who were waiting for Start just begin', async () => {
+  const srv = await startServer();
+  try {
+    const { tv, code, room } = await hosting(srv, 'connect4'), a = await joins(srv, code, 'Ali'), b = await joins(srv, code, 'Bee'); await nap(40);
+    assert.equal(room.game.phase, 'waiting'); tv.send({ t: 'crown', to: a.id }); await nap(40); assert.equal(room.game.phase, 'waiting', 'the phone has the Start button now'); tv.send({ t: 'leave' }); await nap(60); assert.equal(room.game.phase, 'play');
+    // and the other way round: an ordinary room that a screen takes over waits from then on
+    const c = client(srv.port); await c.ready; c.send({ t: 'join', name: 'Cee', mode: 'create', game: 'connect4' }); const two = (await c.wait((m) => m.t === 'joined')).code, r2 = srv.rooms.get(two);
+    const s2 = await joins(srv, two, '📺 Screen', { watch: true, host: true }); await hasRoom(c, (m) => m.wants === s2.id); c.send({ t: 'crown', to: s2.id }); await nap(40); const d = await joins(srv, two, 'Dee'); await nap(50);
+    assert.equal(r2.game.phase, 'waiting'); s2.g({ a: 'start' }); await nap(50); assert.equal(r2.game.phase, 'play');
+    closeAll([tv, a, b, c, d, s2]);
+  } finally { await srv.close(); }
+});
+
+test('nukta over the network: a screen hosts and adds a computer player, prompts stay private', async () => {
   const srv = await startServer();
   try {
     const tv = client(srv.port), a = client(srv.port), b = client(srv.port);
@@ -390,15 +487,15 @@ test('nukta over the network: big screen, VIP adds a computer player, prompts st
     await a.wait((m) => m.t === 'joined');
     b.send({ t: 'join', name: 'Bee', mode: 'code', code });
     await b.wait((m) => m.t === 'joined');
-    a.g({ a: 'start' });                                   // only 2 players: refused
-    await a.wait((m) => m.t === 'toast' && /3 players/.test(m.msg));
-    b.send({ t: 'bot', op: 'add' });                       // only the VIP may add computer players
-    a.send({ t: 'bot', op: 'add' });
+    tv.g({ a: 'start' });                                  // only 2 players: refused
+    await tv.wait((m) => m.t === 'toast' && /3 players/.test(m.msg));
+    b.send({ t: 'bot', op: 'add' });                       // only the host may add computer players
+    tv.send({ t: 'bot', op: 'add' });
     const r = await tv.wait((m) => m.t === 'room' && m.members.filter((x) => x.seat >= 0).length === 3);
     assert.equal(r.members.filter((x) => x.bot).length, 1);
-    a.g({ a: 'start' });
+    tv.g({ a: 'start' });
     await tv.wait((m) => m.t === 'v' && m.phase === 'intro');
-    a.g({ a: 'skip' });
+    tv.g({ a: 'skip' });
     const va = await a.wait((m) => m.t === 'v' && m.phase === 'write');
     const vb = await b.wait((m) => m.t === 'v' && m.phase === 'write');
     const vt = await tv.wait((m) => m.t === 'v' && m.phase === 'write');
@@ -1130,27 +1227,17 @@ test('away: table tennis stops at once, and counts in when both are back', async
   } finally { await srv.close(); }
 });
 
-test('away: a TV gives up nothing and gets nothing: it just comes back; an away player keeps the room open', async () => {
+test('away: a screen that only shows the game has nothing to keep: it just comes back; an away player keeps the room open', async () => {
   const srv = await startServer({ hold: 0.8 });
   try {
-    const tv = client(srv.port), a = client(srv.port); await Promise.all([tv.ready, a.ready]);
-    tv.send({ t: 'join', name: 'TV', mode: 'screen', game: 'kithba' });
-    const { code, key } = await tv.wait((m) => m.t === 'joined');
-    assert.equal(key, '', 'a screen has no seat, so no key');
-    a.send({ t: 'join', name: 'Ali', mode: 'code', code }); const aj = await a.wait((m) => m.t === 'joined');
+    const a = client(srv.port); await a.ready; a.send({ t: 'join', name: 'Ali', mode: 'create', game: 'kithba' }); const aj = await a.wait((m) => m.t === 'joined'), code = aj.code;
+    const tv = await joins(srv, code, 'TV', { watch: true }); assert.equal(tv.key, '', 'no key'); assert.equal(tv.joined.tv, true);
     drop(a); await tv.wait((m) => m.t === 'room' && m.members.some((x) => x.away));
-    drop(tv); await nap(60);
-    assert.ok(srv.rooms.has(code));
-    const tv2 = client(srv.port); await tv2.ready;
-    tv2.send({ t: 'join', name: 'TV', mode: 'code', code, watch: true });
-    await tv2.wait((m) => m.t === 'joined');
-    const a2 = await rejoin(srv, aj.key); await a2.wait((m) => m.t === 'joined');
+    drop(tv); await nap(60); assert.ok(srv.rooms.has(code)); assert.equal(srv.rooms.get(code).members.length, 1);
+    const tv2 = await joins(srv, code, 'TV', { watch: true }), a2 = await rejoin(srv, aj.key); await a2.wait((m) => m.t === 'joined');
     assert.equal(tv2.latest('room').host, aj.you);
-    drop(a2);
-    const r = await tv2.wait((m) => m.t === 'room' && m.members.length === 1, 3000);
-    assert.equal(r.host, null, 'the hold ran out: back to an empty lobby for the next players');
-    assert.ok(srv.rooms.has(code));
-    drop(tv2);
+    drop(a2); await tv2.wait((m) => m.t === 'lobby', 3000); // the hold ran out, and nobody is left: the table closes
+    assert.ok(!srv.rooms.has(code)); drop(tv2);
   } finally { await srv.close(); }
 });
 
@@ -1259,9 +1346,10 @@ test('chat: where strangers can walk in there are only the quick replies', async
     assert.match((await b.wait((m) => m.t === 'unsaid')).msg, /only send the quick replies/);
     b.send({ t: 'say', q: 0, text: 'sneaky' });
     assert.equal((await a.wait((m) => m.t === 'said')).text, QUICK[0]);
-    // a room opened on the big screen is public too
-    const tv = client(srv.port); await tv.ready; tv.send({ t: 'join', name: 'TV', mode: 'screen', game: 'khamsa' });
-    assert.equal((await tv.wait((m) => m.t === 'room')).chat.typing, false);
+    // a room that a device hosts is private, so people can type there. The screen itself can't, but it can switch the chat off
+    const { tv, code } = await hosting(srv, 'khamsa'), c = await joins(srv, code, 'Cee');
+    assert.equal((await tv.wait((m) => m.t === 'room')).chat.typing, true); tv.send({ t: 'say', q: 0 }); c.send({ t: 'say', text: 'hello' }); assert.equal((await tv.wait((m) => m.t === 'said')).text, 'hello');
+    tv.send({ t: 'chat', on: false }); await hasRoom(c, (m) => m.chat.on === false); closeAll([c]);
     closeAll([a, b, tv]);
   } finally { await srv.close(); }
 });

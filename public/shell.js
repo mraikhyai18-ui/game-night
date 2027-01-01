@@ -7,14 +7,14 @@ window.GN = (() => {
   let games = [];
   let ws = null;
   let me = null;           // my client id
-  let mine = null;         // the seat to get back to if the connection drops: { key, code, game, name }; a big screen has { code, watch }
+  let mine = null;         // the place to get back to if the connection drops: { key, code, game }, with watch for a shared screen. One that only shows the game has no key
   let room = null;         // latest room info
   let view = null;         // latest game view
   let current = null;      // mounted module instance
   let currentType = null;
   let rtt = 0;
   let pickedGame = null;
-  let screenGame = null;      // set when this page is a big screen hosting a game
+  let screenGame = null;      // set when this device hosts: which game
   let screenFallback = false; // a refreshed big screen whose room is gone opens a new one
 
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -76,11 +76,17 @@ window.GN = (() => {
   const load = (where, key) => { try { return JSON.parse(window[where].getItem(key)); } catch { return null; } };
   const save = (where, key, v) => { try { if (v == null) window[where].removeItem(key); else window[where].setItem(key, JSON.stringify(v)); } catch {} };
   const TAB = 'sessionStorage', PHONE = 'localStorage'; // a tab's own seat survives a reload; the phone's last seat also survives closing the tab
-  const phoneSeat = () => { const s = load(PHONE, 'gn-seat'); return s && s.key ? s : null; };
+  const SEAT = 'gn-seat', HOST = 'gn-host'; // a player's seat; a device that hosts. One browser can have both, in two tabs
+  const phoneSeat = (slot = SEAT) => { const s = load(PHONE, slot); return s && s.key ? s : null; };
+  function keepSeat(m) { // what the server calls this device from now on
+    mine = { key: m.key, code: m.code, game: m.game, ...(m.tv ? { watch: true } : {}) };
+    const [slot, other] = m.tv ? [HOST, SEAT] : [SEAT, HOST], old = phoneSeat(other);
+    save(TAB, slot, m.key ? mine : null); save(TAB, other, null);
+    if (m.key) save(PHONE, slot, mine);
+    if (old && old.key === m.key) save(PHONE, other, null); // a player's device that has become the screen
+  }
   function forgetSeat() {
-    const p = phoneSeat();
-    if (p && mine && p.key === mine.key) save(PHONE, 'gn-seat', null); // (it could be another tab's by now)
-    save(TAB, 'gn-seat', null);
+    for (const slot of [SEAT, HOST]) { const p = phoneSeat(slot); if (p && mine && p.key === mine.key) save(PHONE, slot, null); save(TAB, slot, null); } // (it could be another tab's by now)
     mine = null;
   }
 
@@ -145,8 +151,8 @@ window.GN = (() => {
     if (!down) { down = Date.now(); tries = 0; }
     drawHold();
     connect(() => {
-      if (mine.watch) { screenFallback = !!screenGame; rawSend({ t: 'join', name: '📺 Screen', mode: 'code', code: mine.code, watch: true }); }
-      else rawSend({ t: 'rejoin', key: mine.key, code: mine.code, take: true });
+      if (mine.key) rawSend({ t: 'rejoin', key: mine.key, code: mine.code, take: true });
+      else { screenFallback = !!screenGame; rawSend({ t: 'join', name: '📺 Screen', mode: 'code', code: mine.code, watch: true }); }
     });
   }
   // On some iPhones a page that has been in the background can't open a new connection, though everything else works (a
@@ -157,7 +163,7 @@ window.GN = (() => {
     const up = await Promise.race([fetch('/api/info', { cache: 'no-store' }).then((r) => r.ok, () => false), new Promise((r) => setTimeout(r, 2500))]);
     if (ws || !mine) return; // something else happened meanwhile
     const last = load(TAB, 'gn-reload') || 0;
-    if (up && Date.now() - last > 30000 && (mine.watch || load(TAB, 'gn-seat'))) {
+    if (up && Date.now() - last > 30000 && (mine.watch || load(TAB, SEAT))) {
       save(TAB, 'gn-reload', Date.now());
       if (load(TAB, 'gn-reload') > last) { keepDraft(); location.reload(); return; }
     }
@@ -227,8 +233,9 @@ window.GN = (() => {
         answered();
         screenFallback = false;
         me = m.you;
-        mine = m.key ? { key: m.key, code: m.code, game: m.game } : { code: m.code, game: m.game, watch: true };
-        if (m.key) { save(TAB, 'gn-seat', mine); save(PHONE, 'gn-seat', mine); }
+        keepSeat(m);
+        document.body.classList.toggle('tv', !!m.tv);
+        if (m.tv && m.key) screenGame = m.game;
         if (document.hidden) rawSend({ t: 'here', on: false });
         enterRoom(m.game, m.code, m.back || down);
         keepAwake();
@@ -236,11 +243,13 @@ window.GN = (() => {
       case 'room': {
         // who's away is drawn by the shell; games only redraw when something else about the table changed
         const key = JSON.stringify({ ...m, still: 0, countIn: 0, members: m.members.map(({ away, left, ...x }) => x) });
+        const was = room;
         room = m; roomAt = Date.now();
+        if (was && was.code === m.code && was.host !== me && m.host === me) toast(mine && mine.watch ? '👑 This screen runs the game now' : '👑 You\'re in charge now');
         if (m.game !== currentType) enterRoom(m.game, m.code);
         renderPanel();
         if (key !== roomKey) { roomKey = key; current && current.room && current.room(room); }
-        drawAway();
+        drawAway(); drawWish();
         if (m.chat || chatUi) chat().room(m);
         break;
       }
@@ -253,17 +262,19 @@ window.GN = (() => {
         if (asked === 'qr' && before && !['lobby', 'waiting'].includes(m.phase)) closeAsk(); // the last one has scanned it, and the game has begun
         if (current) current.update(view, prev);
         renderPanel(); // after the game has seen the view (it may draw its own lobby)
+        if (prev && prev.phase !== m.phase) drawWish();
         if (down) { down = 0; drawAway(); } // properly back: the game is on the screen again
         if (chatUi) chatUi.follow();
         break;
       }
       case 'toast': toast(m.msg); break;
-      case 'left': toast(m.why === 'late' ? `${m.name} was away too long and lost their seat` : m.why === 'host' ? `${m.name} was taken out` : `${m.name} left`); break;
+      case 'left': toast(m.tv ? 'The shared screen has gone. The game goes on here.' : m.why === 'late' ? `${m.name} was away too long and lost their seat` : m.why === 'host' ? `${m.name} was taken out` : `${m.name} left`); break;
       case 'gone': { // the seat isn't there any more
         const s = mine, code = s ? s.code : (phoneSeat() || {}).code;
         answered();
-        if (!s) { save(PHONE, 'gn-seat', null); break; } // only looked, on opening a link: carry on as a newcomer
+        if (!s) { save(PHONE, SEAT, null); break; } // only looked, on opening a link: carry on as a newcomer
         forgetSeat();
+        if (s.watch) { if (m.open) hostRoom(s.code); else hostGame(s.game); break; } // the server was restarted, or it took too long: host again, with a new QR code if need be
         goHome(m.open ? { text: `You were away for a while, so your seat in room ${code} was given up.`, label: 'Join again', go: () => join({ mode: 'code', code }) }
           : { text: 'That game has finished: everybody left, or the game\'s computer was restarted.' });
         break;
@@ -276,7 +287,7 @@ window.GN = (() => {
       }
       case 'busy': answered(); break; // the seat is in use in another tab, which the card on the home page offers to take over
       case 'moved': // another tab or phone has taken over this seat; don't fight over it
-        hangUp(); save(TAB, 'gn-seat', null); mine = null;
+        hangUp(); save(TAB, SEAT, null); save(TAB, HOST, null); mine = null;
         goHome();
         break;
       case 'twin': { // someone with this name is away: is it them, on another phone or browser?
@@ -287,11 +298,11 @@ window.GN = (() => {
         break;
       }
       case 'lobby': // the table has closed (only a big screen can still be there to hear it)
-        if (mine && mine.watch) { mine = null; goHome({ text: 'Everybody has left, so that table is closed.' }); }
+        if (mine && mine.watch) { forgetSeat(); goHome({ text: 'Everybody has left, so that table is closed.' }); }
         break;
       case 'error':
         answered();
-        if (screenFallback) { screenFallback = false; openScreen(screenGame); break; }
+        if (screenFallback) { screenFallback = false; hostGame(screenGame); break; }
         if (mine) { mine = null; goHome({ text: m.msg }); break; } // a big screen whose room is gone
         oops(m.msg); if (invited()) lookUp(); else toast(m.msg); break;
       case 'pong': rtt = performance.now() - m.ts; $('net').textContent = `${Math.round(rtt)} ms`; break;
@@ -306,17 +317,18 @@ window.GN = (() => {
     get room() { return room; },
     get seat() { const m = room && room.members.find((x) => x.id === me); return m ? m.seat : -1; },
     get isHost() { return !!room && room.host === me; },
+    get hostName() { const m = room && room.members.find((x) => x.id === room.host); return !m ? 'the host' : m.tv ? 'the shared screen' : m.name; }, // "Waiting for …"
     nameOf(id) { const m = room && room.members.find((x) => x.id === id); return m ? m.name : 'Player'; },
     nameOfSeat(s) { const m = room && room.members.find((x) => x.seat === s); return m ? m.name : '—'; },
     members() { return room ? room.members : []; },
     toast, sound, vibrate, esc,
     // a host-chosen setting declared in the game's meta.settings (falls back to its default)
     setting(key) { const d = room && room.meta.settings && room.meta.settings[key]; return room && room.settings && key in room.settings ? room.settings[key] : d ? d.def : undefined; },
-    // the settings as chips: the host can change them (not on the TV); everyone else sees the choice
-    settingsHtml(where) {
+    // the settings as chips: the host can change them, everyone else sees the choice
+    settingsHtml() {
       const defs = room && room.meta.settings;
       if (!defs) return '';
-      const host = room.host === me && where !== 'tv';
+      const host = room.host === me;
       return Object.entries(defs).map(([k, d]) => {
         const cur = api.setting(k);
         const opt = d.options.find((o) => String(o.v) === String(cur)) || d.options[0];
@@ -325,6 +337,16 @@ window.GN = (() => {
           : `<div class="gset"><h4>${esc(d.label)}</h4><span class="ro">${esc(opt.long || opt.label)}</span></div>`;
       }).join('');
     },
+    // who plays next, in a two-player game with more people than seats: whoever has been waiting longest
+    get nextUp() { return room && room.meta.max === 2 ? room.members.find((m) => m.seat < 0 && !m.tv && !m.bot && !m.away) : null; },
+    // the end of a two-player game: another one for the same two (they or the host say so), or the next one in line plays the winner (the host says so)
+    againHtml() {
+      const next = api.isHost && api.nextUp;
+      return `${api.seat >= 0 || api.isHost ? '<button class="btn primary" data-go="rematch">Rematch</button>' : ''}${next ? `<button class="btn" data-go="next">${esc(next.name)} plays next</button>` : ''}`;
+    },
+    openCrown: () => openCrown(), openQr: () => openQr(), openChat: () => chat().open(),
+    askCrown: () => rawSend({ t: 'crown', ask: true }),
+    addBot: () => rawSend({ t: 'bot', op: 'add' }),
     leave: () => {
       // if the connection is down, or may be, make sure the seat is given up all the same
       if (mine && mine.key && (!ws || ws.readyState !== 1 || Date.now() - heard > 3000)) askSeat({ key: mine.key, quit: true }, true);
@@ -341,11 +363,16 @@ window.GN = (() => {
   };
 
   function register(id, factory) { factories[id] = factory; }
-  // one handler for every settings chip, wherever a game shows them
+  // one handler for what games show in many places: settings chips, a computer player's ✕, and the buttons after a two-player game
   document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-set]');
-    if (!b || !room || room.host !== me) return;
-    rawSend({ t: 'set', key: b.dataset.set, v: b.dataset.v });
+    const b = e.target.closest('[data-set], [data-rm], [data-go]');
+    if (!b || !room) return;
+    const { set, v, rm, go } = b.dataset;
+    if (go === 'rematch') api.send({ a: 'rematch' });
+    else if (room.host !== me) return;
+    else if (go === 'next') rawSend({ t: 'next' });
+    else if (rm) rawSend({ t: 'bot', op: 'remove', id: Number(rm) });
+    else rawSend({ t: 'set', key: set, v });
     sound('tap');
   });
 
@@ -452,7 +479,7 @@ window.GN = (() => {
     } else if (room && room.still && list.length) {
       const names = listOf(list.map((m) => esc(m.name)));
       key = JSON.stringify(['still', list.map((m) => m.id), host, tv]);
-      html = `<div class="box"><div><b>💤 Waiting for ${names}</b><p data-why></p></div>${host && !tv ? `<button class="btn" data-out="${list.map((m) => m.id)}" data-warn="Sure? ${room.meta.max === 2 ? 'This ends the game' : `${list.length > 1 ? 'They lose their seats' : `${esc(list[0].name)} loses the seat`}`}">Stop waiting</button>` : ''}</div>`;
+      html = `<div class="box"><div><b>💤 Waiting for ${names}</b><p data-why></p></div>${host ? `<button class="btn" data-out="${list.map((m) => m.id)}" data-warn="Sure? ${room.meta.max === 2 ? 'This ends the game' : `${list.length > 1 ? 'They lose their seats' : `${esc(list[0].name)} loses the seat`}`}">Stop waiting</button>` : ''}</div>`;
     } else if (room && room.countIn) {
       key = 'count';
       html = '<strong></strong>';
@@ -480,7 +507,7 @@ window.GN = (() => {
     $('ask').firstElementChild.innerHTML = html;
     $('ask').classList.remove('hidden');
   }
-  function closeAsk() { asked = ''; onAsk = null; $('ask').classList.add('hidden'); }
+  function closeAsk() { asked = ''; onAsk = null; $('ask').classList.add('hidden'); setTimeout(() => { if (!asked) drawWish(); }, 300); }
   $('ask').onclick = (e) => {
     const b = e.target.closest('[data-a]');
     if (b || e.target === $('ask')) { const f = onAsk; if (f) f(b ? b.dataset.a : ''); }
@@ -502,39 +529,65 @@ window.GN = (() => {
     const extra = current && current.panelExtra ? current.panelExtra() : '';
     // ...or draw the player list itself (Khamsa shows it as teams)
     const roster = current && current.panelPlayers ? current.panelPlayers() : '';
-    const key = JSON.stringify([room.members.map(({ left, ...m }) => m), room.host, phase, me, extra, roster, room.settings]);
+    const key = JSON.stringify([room.members.map(({ left, ...m }) => m), room.host, room.screen, phase, me, extra, roster, room.settings]);
     if (key === panelKey) return;
     panelKey = key;
-    const canStart = meta.hostStart && players.length >= meta.min;
+    const byHand = meta.hostStart || room.screen; // somebody presses Start. (Two-player games begin by themselves, unless a device hosts)
+    const free = players.length < meta.max;
     let action = '';
-    if (meta.hostStart) {
-      const free = room.members.filter((m) => m.seat >= 0).length < meta.max;
-      const botBtn = meta.bots && room.host === me ? `<button class="btn block" id="addBot" ${free ? '' : 'disabled'} style="margin-bottom:8px">🤖 Add computer player</button>` : '';
-      if (room.host === me) {
-        action = botBtn + `<button class="btn primary block" id="startBtn" ${canStart ? '' : 'disabled'}>${room.screen ? 'Everybody\'s in — start' : players.length === 1 && meta.min === 1 ? 'Start solo' : 'Start game'}</button>
-          ${room.screen ? '<div class="hint">⭐ You\'re the VIP: you start the game.</div>' : ''}
-          <div class="hint">${players.length < meta.min ? `Need ${meta.min - players.length} more player${meta.min - players.length > 1 ? 's' : ''}.` : `Up to ${meta.max} players. Others can still join.`}</div>`;
-      } else action = `<div class="hint">Waiting for ${esc(api.nameOf(room.host))} to start…</div>`;
-    } else {
-      action = `<div class="hint">Starts automatically when ${meta.max} players are in.</div>`;
+    if (!byHand) action = `<div class="hint">Starts automatically when ${meta.max} players are in.</div>`;
+    else if (room.host !== me) action = `<div class="hint">Waiting for ${esc(api.hostName)} to start…</div>`;
+    else {
+      action = `${meta.bots ? `<button class="btn block" id="addBot" ${free ? '' : 'disabled'} style="margin-bottom:8px">🤖 Add computer player</button>` : ''}
+        <button class="btn primary block" id="startBtn" ${players.length >= meta.min ? '' : 'disabled'}>Start game</button>
+        <div class="hint">${players.length < meta.min ? `Need ${meta.min - players.length} more player${meta.min - players.length > 1 ? 's' : ''}.` : free ? `Up to ${meta.max} players. Others can still join.` : 'Everyone\'s here. New people can watch.'}</div>`;
     }
-    const li = (m) => `<li>${m.id === room.host && meta.hostStart ? '👑' : m.bot ? '' : '•'} ${esc(m.name)}${m.id === me ? ' <b>(you)</b>' : ''}<span class="tag">${m.bot ? 'computer' : m.tv ? 'big screen' : m.away ? '💤 away' : m.seat >= 0 ? 'playing' : 'watching'}</span>${m.bot && room.host === me ? `<button class="x" data-rm="${m.id}" aria-label="Remove">✕</button>` : api.outBtn(m)}</li>`;
+    const li = (m) => `<li>${m.id === room.host && byHand ? '👑' : m.bot ? '' : '•'} ${esc(m.name)}${m.id === me ? ' <b>(you)</b>' : ''}<span class="tag">${m.bot ? 'computer' : m.tv ? 'shared screen' : m.away ? '💤 away' : m.seat >= 0 ? 'playing' : 'watching'}</span>${m.bot && room.host === me ? `<button class="x" data-rm="${m.id}" aria-label="Remove">✕</button>` : api.outBtn(m)}</li>`;
     $('panelBox').innerHTML = `
-      <h2><span class="ic">${meta.icon}</span> ${meta.hostStart ? 'Lobby' : 'Waiting for an opponent'}</h2>
+      <h2><span class="ic">${meta.icon}</span> ${byHand ? 'Lobby' : 'Waiting for an opponent'}</h2>
       ${joinCard()}
       ${roster}
       ${roster && !watchers.length ? '' : `<ul>${roster ? '' : players.map(li).join('')}${watchers.map(li).join('')}</ul>`}
       ${extra}
-      ${api.settingsHtml('panel')}
+      ${api.settingsHtml()}
       ${action}
-      ${room.screen ? '<div class="hint" style="margin-top:14px">📺 Watch the big screen — your phone is your controller.</div>' : ''}
-      ${meta.tv && !room.members.some((m) => m.tv) ? `<div class="hint" style="margin-top:14px">📺 Got a TV or laptop? Open <b style="user-select:all;-webkit-user-select:all">${esc(location.host)}/?room=${esc(room.code)}&amp;tv=1</b> on it to show the game on the big screen.</div>` : ''}`;
+      ${room.screen ? '<div class="hint" style="margin-top:14px">📺 Watch the shared screen. You play on this phone.</div>' : ''}
+      ${room.host === me ? `<button class="btn ghost block crownbtn" data-crown>${room.screen ? '👑 Let another device run it' : '📺 Host on another device'}</button>` : ''}`;
     const sb = $('startBtn');
     if (sb) sb.onclick = () => { audio.unlock(); api.send({ a: 'start' }); };
     const ab = $('addBot');
-    if (ab) ab.onclick = () => rawSend({ t: 'bot', op: 'add' });
-    $('panelBox').onclick = (e) => { if (e.target.closest('[data-qr]')) openQr(); else if (current && current.panelClick) current.panelClick(e); };
-    $('panelBox').querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => rawSend({ t: 'bot', op: 'remove', id: Number(b.dataset.rm) }); });
+    if (ab) ab.onclick = () => api.addBot();
+    $('panelBox').onclick = (e) => { if (e.target.closest('[data-qr]')) openQr(); else if (e.target.closest('[data-crown]')) openCrown(); else if (current && current.panelClick) current.panelClick(e); };
+  }
+
+  // ---------- who's in charge: the 👑 ----------
+  // Whoever has it can pass it to another phone or screen in the room, or make the device in their hand the shared screen.
+  function openCrown() {
+    if (!room || room.host !== me) return;
+    const tv = !!(mine && mine.watch), idle = !view || ['lobby', 'waiting', 'over'].includes(view.phase), { host } = GN.joining.host();
+    const others = room.members.filter((m) => m.id !== me && !m.bot && !m.away);
+    GN.joining.find(() => { if (asked === 'crown') openCrown(); });
+    ask(`<h2>👑 Who runs the game?</h2><p>${tv ? 'This screen does: it has the Start button and the settings.' : 'You do, on this device.'}</p>
+      ${others.length ? `<div class="pick"><small>Hand it over to</small>${others.map((m) => `<button class="btn block" data-a="${m.id}">${m.tv ? '' : '📱 '}${esc(m.name)}</button>`).join('')}</div>` : ''}
+      ${!tv && idle ? '<div class="pick"><small>Or show the game here</small><button class="btn block" data-a="here">📺 Make this the shared screen</button><em>You give up your seat on this device. To play too, join again with another one.</em></div>' : ''}
+      ${tv ? '' : `<div class="pick"><small>On a TV, laptop or tablet</small><em>Open <b>${esc(host || location.host)}</b> there, tap <b>Host on this device</b> and type <b>${esc(room.code)}</b>.</em></div>`}
+      <button class="btn block" data-a="">Close</button>`, (a) => {
+      closeAsk();
+      if (a === 'here') rawSend({ t: 'screen' }); else if (a) rawSend({ t: 'crown', to: Number(a) });
+      if (a) sound('tap');
+    }, 'crown');
+  }
+  // A device that has just joined would like to host: whoever is in charge decides. Not in the middle of a fast game.
+  function drawWish() {
+    const who = room && room.host === me && room.wants != null && room.members.find((m) => m.id === room.wants);
+    if (!who) { if (asked === 'wish') closeAsk(); return; }
+    if (asked || (room.meta.realtime && view && !['waiting', 'over'].includes(view.phase))) return; // (asked again when that's over)
+    ask(`<h2>📺 Let the other device host?</h2><p>A device that has just joined wants to show the game to everyone and run it. You keep your seat and play here.</p>
+      <button class="btn primary block" data-a="yes">Yes, hand over the 👑</button><button class="btn block" data-a="no">No, it can just show the game</button>`, (a) => {
+      if (!a) return; // (a tap beside the box isn't an answer)
+      const id = room.wants; room.wants = null; closeAsk();
+      rawSend(a === 'yes' ? { t: 'crown', to: id } : { t: 'crown', no: true }); sound('tap');
+    }, 'wish');
   }
 
   // ---------- how others get in: a QR code to scan, in every lobby. During a game, a tap on the room code shows it ----------
@@ -568,7 +621,8 @@ window.GN = (() => {
   const askSeat = (body, keepalive = false) => fetch('/api/seat', { method: 'POST', body: JSON.stringify(body), keepalive }).then((r) => r.json()).catch(() => null);
   function takeSeat(s) { // back to a seat this phone had
     audio.unlock();
-    mine = { key: s.key, code: s.code, game: s.game };
+    mine = { key: s.key, code: s.code, game: s.game, ...(s.watch ? { watch: true } : {}) };
+    if (s.watch) { document.body.classList.add('tv'); screenGame = s.game; }
     down = Date.now(); tries = 0;
     $('home').classList.add('hidden');
     $('room').classList.remove('hidden');
@@ -578,22 +632,27 @@ window.GN = (() => {
     drawAway();
   }
   async function checkSeat() {
-    const s = phoneSeat();
-    if (!s) { kept = null; drawCard(); return; }
-    const r = await askSeat({ key: s.key });
-    if (!r || $('home').classList.contains('hidden')) return;
-    if (r.ok) { kept = { ...r, key: s.key }; keptAt = Date.now(); } else { kept = null; const p = phoneSeat(); if (p && p.key === s.key) save(PHONE, 'gn-seat', null); }
-    drawCard();
+    for (const slot of [HOST, SEAT]) {
+      const s = phoneSeat(slot);
+      if (!s) continue;
+      const r = await askSeat({ key: s.key });
+      if (!r || $('home').classList.contains('hidden')) return;
+      if (r.ok) { kept = { ...r, key: s.key, watch: r.tv }; keptAt = Date.now(); drawCard(); return; }
+      const p = phoneSeat(slot); if (p && p.key === s.key) save(PHONE, slot, null);
+    }
+    kept = null; drawCard();
   }
   function drawCard(n) {
     if (n !== undefined) note = n;
     const g = kept && (games.find((x) => x.id === kept.game) || { icon: '', name: kept.game });
-    const here = !!kept && invited() && kept.code === inviteCode; // the link they opened is for the game they're already in
-    const key = JSON.stringify(note ? [note.text, note.label] : kept ? [kept.key, kept.live, here, asNew] : '');
+    const here = !!kept && !kept.tv && invited() && kept.code === inviteCode; // the link they opened is for the game they're already in
+    const key = JSON.stringify(note ? [note.text, note.label] : kept ? [kept.key, kept.live, here, asNew, invited()] : '');
     if (key !== cardKey) {
       cardKey = key;
-      $('card').classList.toggle('hidden', !note && (!kept || (here && asNew)));
+      $('card').classList.toggle('hidden', !note && (!kept || (here && asNew) || !!(kept.tv && invited()))); // (whoever opens a link on a laptop that hosts wants to play)
       $('card').innerHTML = note ? `<p>${esc(note.text)}</p><div class="row">${note.label ? `<button class="btn primary" data-c="go">${esc(note.label)}</button>` : ''}<button class="btn" data-c="ok">OK</button></div>`
+        : kept && kept.tv ? `<h3>${g.icon} ${esc(g.name)}</h3><p>This device hosts room <b>${esc(kept.code)}</b>${kept.live ? ', maybe in another tab' : ''}.</p>
+          <div class="row"><button class="btn primary" data-c="back">${kept.live ? 'Host here' : 'Carry on'}</button><button class="btn" data-c="quit">Stop hosting</button></div>`
         : kept ? `<h3>${g.icon} ${esc(g.name)}</h3><p>${kept.live ? `You're still in this game as <b>${esc(kept.name)}</b>, maybe in another tab.` : `Your seat is kept for <b data-left></b>, ${esc(kept.name)}.`}</p>
           <div class="row${here ? ' stack' : ''}"><button class="btn primary" data-c="back">${kept.live ? 'Play here' : 'Rejoin'}</button>${here ? '<button class="btn" data-c="new">I\'m someone else</button>' : kept.live ? '' : '<button class="btn" data-c="quit">Give it up</button>'}</div>` : '';
     }
@@ -608,14 +667,18 @@ window.GN = (() => {
     else if (act === 'ok') drawCard(null);
     else if (act === 'back') { const s = kept; kept = null; drawCard(); takeSeat(s); getBack(); }
     else if (act === 'new') { asNew = true; $('inName').value = ''; oops(''); drawCard(); $('inName').focus(); } // two people on one laptop or phone
-    else if (act === 'quit') { askSeat({ key: kept.key, quit: true }); save(PHONE, 'gn-seat', null); kept = null; drawCard(); }
+    else if (act === 'quit') { askSeat({ key: kept.key, quit: true }); save(PHONE, kept.tv ? HOST : SEAT, null); kept = null; drawCard(); }
   };
   function openSheet(g) {
     pickedGame = g;
     $('shIc').textContent = g.icon;
     $('shName').textContent = g.name;
     $('shBlurb').textContent = `${g.blurb} ${g.min === g.max ? `${g.max} players.` : `${g.min}–${g.max} players.`}`;
-    $('sheet').classList.remove('hidden');
+    showSheet(false);
+  }
+  function showSheet(host) { // one game and how to play it, or (host) every game to choose one from
+    $('shGame').classList.toggle('hidden', host); $('shPick').classList.toggle('hidden', !host);
+    $('sheet').classList.remove('hidden'); $('sheet').scrollTop = 0;
     $('sheetBack').classList.remove('hidden');
   }
   function closeSheet() { $('sheet').classList.add('hidden'); $('sheetBack').classList.add('hidden'); }
@@ -623,6 +686,15 @@ window.GN = (() => {
   $('shCancel').onclick = closeSheet;
   $('shQuick').onclick = () => join({ mode: 'quick', game: pickedGame.id });
   $('shCreate').onclick = () => join({ mode: 'create', game: pickedGame.id });
+  $('shHost').onclick = () => hostGame(pickedGame.id);
+  $('hostCard').onclick = () => { $('hostErr').textContent = ''; showSheet(true); }; // (all of it, not only its button)
+  $('hostGames').onclick = (e) => { const b = e.target.closest('[data-game]'); if (b) hostGame(b.dataset.game); };
+  $('hostCodeBtn').onclick = () => {
+    const code = $('hostCode').value.trim().toUpperCase();
+    if (code.length !== 4) { oops('Room codes are 4 characters.'); return; }
+    hostRoom(code);
+  };
+  $('hostCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('hostCodeBtn').click(); });
   $('joinBtn').onclick = () => {
     const code = $('code').value.trim().toUpperCase();
     if (code.length !== 4) { oops('Room codes are 4 characters.'); return; }
@@ -631,25 +703,20 @@ window.GN = (() => {
   $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
   $('leave').onclick = () => api.leave();
 
-  // ---------- big screen (Jackbox-style): this page hosts the room and shows a QR code ----------
-  function openScreen(game) {
-    screenGame = game;
-    document.body.classList.add('tv');
-    join({ mode: 'screen', game, watch: true, name: '📺 Screen' });
-  }
-  $('tvStart').onclick = () => openScreen('kithba');
-  $('tvStartNk').onclick = () => openScreen('nukta');
+  // ---------- hosting: this device is the shared screen and runs the game, and everybody plays on their own phone ----------
+  const hostGame = (game) => join({ mode: 'screen', game, watch: true, name: '📺 Screen' });                // a room of its own, with a QR code
+  const hostRoom = (code) => join({ mode: 'code', code, watch: true, host: true, name: '📺 Screen' });      // one that's open already: whoever runs it is asked
 
   // ---------- invited: somebody opened a room's link or scanned its QR code ----------
   // They get a page of their own, with only that game: who's in, a box for their name and one button.
   let inviteCode = '', invite = null, sameName = ''; // invite: what the server says about the room, null until it has
   let asNew = false; // this browser has a seat in that room already, but it's somebody else who wants to join
   const invited = () => !!inviteCode;
-  const oops = (text) => { $('err').textContent = text; $('inErr').textContent = text; };
+  const oops = (text) => { for (const id of ['err', 'inErr', 'hostErr']) $(id).textContent = text; };
   function openInvite(code) {
     inviteCode = code; asNew = false;
     $('home').classList.add('invited');
-    for (const id of ['invite', 'inHome']) $(id).classList.remove('hidden');
+    for (const id of ['invite', 'inHome', 'inHost']) $(id).classList.remove('hidden');
     $('inName').value = $('name').value;
     drawInvite();
     if (!$('inName').value) setTimeout(() => { try { $('inName').focus(); } catch {} }, 100);
@@ -660,7 +727,7 @@ window.GN = (() => {
     $('code').value = invite && invite.ok ? inviteCode : '';
     inviteCode = ''; invite = null; asNew = false;
     $('home').classList.remove('invited');
-    for (const id of ['invite', 'inHome']) $(id).classList.add('hidden');
+    for (const id of ['invite', 'inHome', 'inHost']) $(id).classList.add('hidden');
     drawCard();
   }
   async function lookUp() { // which game is it, and who's in?
@@ -673,10 +740,12 @@ window.GN = (() => {
     const r = invite, gone = !!r && !r.ok, g = r && games.find((x) => x.id === r.game), names = r && r.ok ? r.players.map((p) => p.name) : [];
     const who = gone ? 'Everybody has left, or the game was restarted. Ask for a new link, or start a game yourself.'
       : !r ? 'You\'re invited.'
-      : (!names.length ? 'You\'re the first one in, so you start the game.' : `<b>${esc(listOf(names))}</b> ${names.length > 1 ? 'are' : 'is'} already in.`)
+      : (!names.length ? 'You\'re the first one in.' : `<b>${esc(listOf(names))}</b> ${names.length > 1 ? 'are' : 'is'} already in.`)
         + (r.full ? ' All the seats are taken, so you\'ll watch until one is free.' : '');
     const put = (id, html) => { if ($(id).innerHTML !== html) $(id).innerHTML = html; };
-    $('invite').classList.toggle('hidden', !!kept && kept.code === inviteCode && !asNew); // they're in it already: the card above says so, and takes them back
+    const already = !!kept && !kept.tv && kept.code === inviteCode && !asNew;
+    $('inHost').classList.toggle('hidden', already || gone || !r || !!r.screen); // (one that has a shared screen doesn't need another)
+    $('invite').classList.toggle('hidden', already); // they're in it already: the card above says so, and takes them back
     $('invite').dataset.game = g ? g.id : '';
     $('invite').classList.toggle('gone', gone);
     put('inIc', gone ? '🚪' : g ? g.icon : '🎲');
@@ -699,6 +768,7 @@ window.GN = (() => {
     join({ mode: 'code', code: inviteCode });
   };
   $('inName').addEventListener('input', () => oops(''));
+  $('inHost').onclick = () => hostRoom(inviteCode);
   $('inHome').onclick = () => { closeInvite(); oops(''); try { history.replaceState(null, '', location.pathname); scrollTo(0, 0); } catch {} refreshTables(); };
 
   const SECTIONS = [
@@ -709,6 +779,7 @@ window.GN = (() => {
     try { games = await (await fetch('/api/games')).json(); } catch { games = []; }
     const wrap = $('games');
     wrap.innerHTML = '';
+    $('hostGames').innerHTML = SECTIONS.flatMap((sec) => games.filter((g) => (g.category || 'party') === sec.id)).map((g) => `<button class="btn" data-game="${g.id}"><i>${g.icon}</i>${esc(g.name)}</button>`).join('');
     for (const sec of SECTIONS) {
       const list = games.filter((g) => (g.category || 'party') === sec.id);
       if (!list.length) continue;
@@ -757,29 +828,26 @@ window.GN = (() => {
   setInterval(refreshTables, 3000);
 
   try { $('name').value = localStorage.getItem('gn-name') || ''; } catch {}
-  const preset = new URLSearchParams(location.search).get('room');
-  const params0 = new URLSearchParams(location.search);
-  // This tab was in a game when it was reloaded, or when the phone threw the page away to save memory: straight back in
-  const tabSeat = load(TAB, 'gn-seat'), isTvPage = params0.get('tv') === '1' || params0.has('screen');
-  const resume = !isTvPage && tabSeat && tabSeat.key && (!preset || preset.toUpperCase() === tabSeat.code) ? tabSeat : null;
+  const params = new URLSearchParams(location.search), preset = (params.get('room') || '').trim().toUpperCase(), isTvPage = params.get('tv') === '1' || params.has('screen');
+  // This tab was in a game, or hosting one, when it was reloaded, or when the phone threw the page away to save memory: straight back in
+  const had = load(TAB, isTvPage ? HOST : SEAT) || (isTvPage && preset ? phoneSeat(HOST) : null);
+  const resume = had && had.key && (!preset || preset === had.code) ? had : null;
   if (resume) takeSeat(resume);
-  else if (preset && !isTvPage) openInvite(preset.trim().toUpperCase());
+  else if (preset && !isTvPage) openInvite(preset);
   const ready = new Promise((r) => { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', r); else r(); }); // the games' own scripts come after this one
   Promise.all([loadGames(), ready]).then(() => {
     refreshTables();
     if (resume) { if (mine) getBack(); return; }
     // the shared link opened again on a phone that still has a seat there: also straight back in, unless it's open in another tab
     const s = phoneSeat();
-    if (preset && !isTvPage && s && s.code === preset.toUpperCase()) { connect(() => rawSend({ t: 'rejoin', key: s.key, code: s.code })); return; }
-    // big-screen mode: ?room=CODE&tv=1 joins as a watch-only display
-    const params = new URLSearchParams(location.search);
-    const wanted = params.get('screen'), sg = games.some((g) => g.id === wanted && g.tv) ? wanted : null; // null: an old bookmark for a game that isn't here any more
+    if (preset && !isTvPage && s && s.code === preset) { connect(() => rawSend({ t: 'rejoin', key: s.key, code: s.code })); return; }
+    // typed by hand or bookmarked: /?room=CODE&tv=1 only shows that game here, /?screen=kithba hosts a new one
+    const wanted = params.get('screen'), sg = games.some((g) => g.id === wanted) ? wanted : null; // null: an old bookmark for a game that isn't here any more
     if (wanted && !sg) toast('That game isn\'t in the app any more');
     if (preset && params.get('tv') === '1') {
-      document.body.classList.add('tv');
       if (sg) { screenGame = sg; screenFallback = true; }
-      join({ mode: 'code', code: preset.toUpperCase(), watch: true, name: '📺 Screen' });
-    } else if (sg) openScreen(sg); // e.g. a bookmark: /?screen=kithba
+      join({ mode: 'code', code: preset, watch: true, name: '📺 Screen' });
+    } else if (sg) hostGame(sg);
 
   });
   for (const ev of ['pointerdown', 'pointerup']) document.addEventListener(ev, () => audio.unlock(), true); // every time: iPhones switch the sound off when the page has been in the background

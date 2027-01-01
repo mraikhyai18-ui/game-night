@@ -141,7 +141,7 @@ GN.register('khamsa', (root, api) => {
         .km.wide .km-end h3 { font-size:40px; } .km.wide .km-end p { font-size:19px; } .km-popup b { font-size:76px; } .km-popup span { font-size:22px; }
       }
       @media (min-width:900px) and (min-height:560px) { .km.wide .km-help-b { position:absolute; right:18px; bottom:30px; } }
-      body.tv .km-help-b { display:none; }
+      body.tv .km-help-b { display:none; } @media (orientation:portrait) and (min-width:600px) { body.tv .km { zoom:1.4; } } @media (orientation:landscape) and (max-height:480px) { body.tv .km.wide .km-side { padding-bottom:8px; } } /* (a tablet held upright; a phone on its side) */
       body.tv .km.wide { column-gap:1.6vw; } body.tv .km.wide .km-top { gap:1.7vh; padding-right:1.4vw; } body.tv .km.wide .km-team { font-size:clamp(20px, 2.3vw, 46px); padding:1.5vh 1.2vw; }
       body.tv .km.wide .km-team .km-chip { width:2.6vw; height:2.6vw; } body.tv .km.wide .km-pips i { width:1.9vw; height:1.9vw; } body.tv .km.wide .km-team .who { font-size:clamp(15px, 1.35vw, 27px); white-space:normal; }
       body.tv .km.wide .km-queue { flex-wrap:wrap; overflow:hidden; } body.tv .km.wide .km-queue span, body.tv .km.wide .km-queue em { font-size:clamp(15px, 1.35vw, 27px); padding:.5vh 1vw .5vh .5vw; } body.tv .km.wide .km-queue em { padding-left:1vw; } body.tv .km-queue .km-chip { width:1.7vw; height:1.7vw; }
@@ -161,8 +161,9 @@ GN.register('khamsa', (root, api) => {
       .km-tcol .join { margin:7px; border:2px dashed rgba(255,255,255,.35); border-radius:12px; background:none; color:#fff; font:inherit; font-weight:700; font-size:14px; min-height:40px; cursor:pointer; }
       .km-row { display:flex; gap:8px; margin:10px 0 0; } .km-row .btn { flex:1; min-height:42px; padding:7px 10px; font-size:14.5px; } .km-note { color:#ffcf6b; font-weight:600; font-size:13px; margin:8px 2px 0; text-align:left; } .km-note.dim { color:var(--muted); }
       #panel .km-teams.three { gap:7px; } .km-teams.three h4 small { display:none; } #panel .three .km-tp { font-size:13.5px; padding-left:8px; } #panel .three .x { width:27px; height:27px; }
-      .tvl .km-note { font-size:clamp(16px, 2.2vh, 24px); margin:12px 0 4px; } .tvl .km-teams { margin:0 0 6px; gap:16px; } .tvl .km-tcol h4 { font-size:clamp(18px, 2.6vh, 30px); padding:9px 14px; } .tvl .km-tcol h4 small { font-size:clamp(13px, 1.7vh, 18px); } .tvl .km-tcol h4 .km-chip { width:28px; height:28px; }
-      .tvl .km-tcol { min-height:clamp(150px, 26vh, 300px); } .tvl .km-tp { font-size:clamp(16px, 2.3vh, 25px); min-height:clamp(34px, 4.8vh, 54px); padding-left:14px; }
+      .km-mix { display:flex; align-items:center; gap:12px; margin:10px 0 4px; } .km-mix .km-note { flex:1; } .km-mix .btn { flex:none; min-height:40px; padding:4px 14px; font-size:clamp(14px, 2vh, 20px); } .tvl [data-move] { cursor:pointer; } .tvl .km-note { font-size:clamp(14px, 2.1vh, 24px); margin:0; line-height:1.25; } .tvl .km-teams { margin:0 0 6px; gap:16px; } .tvl .km-tcol h4 { font-size:clamp(18px, 2.6vh, 30px); padding:9px 14px; } .tvl .km-tcol h4 small { font-size:clamp(13px, 1.7vh, 18px); } .tvl .km-tcol h4 .km-chip { width:28px; height:28px; }
+      @media (max-width:640px) { .tvl .km-teams { gap:8px; } .tvl .km-tcol { min-height:0 !important; } .tvl .km-tcol h4 { padding:5px 9px; } .tvl .km-tp { padding-left:9px; } }
+      .tvl .km-tcol { min-height:clamp(150px, 25vh, 300px); } .tvl .km-tp { font-size:clamp(16px, 2.3vh, 25px); min-height:clamp(34px, 4.8vh, 54px); padding-left:14px; }
       @media (prefers-reduced-motion: reduce) { .km *, .km-popup { animation-duration:.01s !important; animation-iteration-count:1 !important; } .km-popup { animation:none !important; } }
     </style>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -202,7 +203,7 @@ GN.register('khamsa', (root, api) => {
 
   const lobby = GN.screenLobby(api, {
     logo: 'KHAMSA', arabic: 'خمسة', tagline: 'Play a card, put a chip on its square, get five in a row.', rerender: () => render(),
-    roster: () => (v ? `${teamsHtml('tv')}<div class="km-note">First to ${rows(v.goal)} wins.</div>` : ''), // everyone, by team, in place of the usual player slots
+    roster: () => (v ? `${teamsHtml('tv')}<div class="km-mix"><div class="km-note">First to ${rows(v.goal)} wins.${api.isHost && v.pick.length > 1 ? ' Tap a name to move them to another team.' : ''}</div>${api.isHost && v.pick.length > 2 ? '<button class="btn ghost" data-act="mix">🔀 Shuffle</button>' : ''}</div>` : ''), // everyone, by team, in place of the usual player slots
     theme: { ink: '#1a1030', shadow: '#08051a', accent: '#e0245e', soft: '#cfc6f2', mute: '#574a86', logo2: '#ffd23f', faint: '#8379ad' },
   });
 
@@ -356,7 +357,7 @@ GN.register('khamsa', (root, api) => {
     const why = { goal: '', rows: `The board filled up. Most rows of five wins: ${counts(0, '')}.`, fours: `The board filled up. Most fours in a row wins: ${counts(1, '')}.`, threes: `The board filled up. Level on fours, so threes in a row: ${counts(2, '')}.`, draw: 'The board filled up and it\'s level on everything.' }[v.how] || '';
     return `<div class="km-end"><h3>${w < 0 ? 'It\'s a draw' : won ? '🏆 You win!' : `🏆 ${esc(v.teams[w].name)} wins!`}</h3>
       <p>${[names.length && !(won && names.length === 1) ? `${esc(v.teams[w].name)}: ${names.join(', ')}.` : '', why.replace(' .', '.')].filter(Boolean).join(' ') || 'Five in a row, and that\'s the game.'}</p>
-      ${isScreen() ? lobby.strip() : api.isHost ? '<div class="go"><button class="btn ghost" data-act="lobby">Teams & settings</button><button class="btn primary" data-act="start">Play again</button></div>' : `<p>Waiting for ${esc(api.nameOf(api.room && api.room.host))} to start another…</p>`}</div>`;
+      ${api.isHost ? '<div class="go"><button class="btn ghost" data-act="lobby">Teams & settings</button><button class="btn primary" data-act="start">Play again</button></div>' : isScreen() ? '' : `<p>Waiting for ${esc(api.hostName)} to start another…</p>`}${lobby.strip()}</div>`;
   }
 
   function drawSide() {
@@ -378,7 +379,7 @@ GN.register('khamsa', (root, api) => {
     const tv = q('kmTv');
     const onTvLobby = isScreen() && (!v || v.phase === 'lobby');
     tv.style.display = onTvLobby ? '' : 'none';
-    if (onTvLobby) { tv.innerHTML = lobby.html(); lobby.mark(tv, true); return; }
+    if (onTvLobby) { lobby.draw(tv); return; }
     lobby.mark(tv, false);
     if (!v || !v.board) return;
     drawBoard(fresh); drawTop(); drawSide(); fit();
@@ -422,7 +423,7 @@ GN.register('khamsa', (root, api) => {
   // ---------- the lobby ----------
   function teamsHtml(where) {
     if (!v || v.phase !== 'lobby') return '';
-    const host = api.isHost && where !== 'tv', team = new Map(v.pick), people = api.members().filter((m) => m.seat >= 0);
+    const host = api.isHost, team = new Map(v.pick), people = api.members().filter((m) => m.seat >= 0);
     const col = (t, i) => `<div class="km-tcol" style="--team:${t.color}"><h4>${chip(i, 'sm')}${esc(t.name)}<small>${v.hands[i]} cards</small></h4>
       ${people.filter((m) => team.get(m.id) === i).map((m) => {
         const tight = v.teams.length > 2 && where !== 'tv', name = tight && host && m.bot ? m.name.replace(/^🤖\s*/, '') : m.name; // its ✕ already says it's a computer
@@ -477,13 +478,14 @@ GN.register('khamsa', (root, api) => {
     if (help && help.contains(e.target)) return;
     const a = e.target.closest('[data-act]');
     if (a) { onAct(a.dataset.act); return; }
+    if (q('kmTv').contains(e.target)) { mod.panelClick(e); return; } // the host moves people between teams on the shared screen
     const c = e.target.closest('.km-card');
     if (c && playing()) pick(Number(c.dataset.i));
   });
 
   root.__km = () => ({ v, sel, aim, busy: !!busy }); // test hook (read-only)
 
-  return {
+  const mod = {
     update(nv, prev) {
       const hadCard = picked();
       v = nv;
@@ -539,4 +541,5 @@ GN.register('khamsa', (root, api) => {
     },
     destroy() { ro.disconnect(); clearTimeout(popTimer); clearTimeout(busy); lobby.destroy(); document.body.classList.remove('km-on'); },
   };
+  return mod;
 });

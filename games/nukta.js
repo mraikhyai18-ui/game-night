@@ -315,7 +315,7 @@ class Nukta {
       this.start();
       return;
     }
-    if (msg.a === 'cats') { // the VIP picks the prompt categories in the lobby or between games
+    if (msg.a === 'cats') { // the host picks the prompt categories in the lobby or between games
       if (cl.id !== this.room.host || (this.phase !== 'lobby' && this.phase !== 'over')) return;
       const avail = new Set(this.catInfo().list.map((x) => x.id));
       const want = Array.isArray(msg.cats) ? [...new Set(msg.cats.map(String))].filter((id) => CAT_IDS.has(id) && avail.has(id)) : [];
@@ -324,7 +324,7 @@ class Nukta {
       this.dirty = true;
       return;
     }
-    if (msg.a === 'skip') { // the VIP can hurry things along
+    if (msg.a === 'skip') { // the host can hurry things along
       if (cl.id === this.room.host && this.cur && ['intro', 'write', 'vote', 'fwrite', 'fvote'].includes(this.phase)) this.timer = 0;
       return;
     }

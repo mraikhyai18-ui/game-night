@@ -7,7 +7,10 @@ GN.register('kithba', (root, api, kept) => {
       .kb { position:absolute; inset:0; overflow-y:auto; overflow-x:hidden; background:
         radial-gradient(circle at 20% 0%, rgba(206,17,38,.35), transparent 55%), #1a0b10; color:#fff; }
       .kb-in { max-width:640px; margin:0 auto; padding:12px 14px 28px; }
-      body.tv .kb-in { max-width:1100px; padding:24px 32px; }
+      /* (the shared screen: sizes for a width of 1100, which lobby.fit then makes bigger or smaller) */
+      body.tv .kb-in { max-width:1164px; padding:20px 32px 24px; } body.tv .kb.tall .kb-in { max-width:700px; padding:16px 24px 20px; }
+      body.tv .kb-top { font-size:20px; } body.tv .kb-top .kb-time { font-size:32px; } body.tv .kb-bar { height:7px; } body.tv .kb-sub { font-size:21px; } body.tv .kb-h { font-size:32px; } body.tv .kb-btn { font-size:19px; } body.tv .kb-players { justify-content:center; gap:9px; } body.tv .kb-pl { font-size:19px; padding:6px 15px 6px 6px; } body.tv .kb-pl i { width:30px; height:30px; font-size:16px; } body.tv .kb-row { justify-content:center; } body.tv .kb-q small { font-size:16px; } body.tv .kb-src { font-size:15px; }
+      body.tv .kb-big { font-size:78px; line-height:1.1; } body.tv .kb-big small { font-size:28px; }
       /* the flag's serrated edge, as a divider */
       .kb-saw { height:14px; background:#fff; clip-path: polygon(0 0,100% 0,100% 100%,90% 0,80% 100%,70% 0,60% 100%,50% 0,40% 100%,30% 0,20% 100%,10% 0,0 100%); opacity:.92; margin:10px 0; }
       .kb-top { display:flex; align-items:center; gap:10px; font-size:13px; color:#f3c6cc; }
@@ -70,6 +73,10 @@ GN.register('kithba', (root, api, kept) => {
       .kb-aw b { display:block; color:#fff; font-size:16px; margin-top:2px; }
       .kb-big { font-size:40px; font-weight:900; text-align:center; margin-top:40px; }
       .kb-big small { display:block; font-size:16px; color:#f3c6cc; font-weight:600; margin-top:6px; }
+      .kb-q.was { font-size:16px; } body.tv .kb-q.was { font-size:27px; padding:20px 28px; }
+      body.tv .kb-board.many { grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); grid-template-rows:repeat(var(--rows), auto); } body.tv .kb-brow .plus { font-size:20px; }
+      body.tv .kb-end { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:0 22px; align-items:start; } body.tv .kb-end.many, body.tv .kb-end.solo, body.tv .kb.tall .kb-end { grid-template-columns:minmax(0, 1fr); } body.tv .kb-end.solo { max-width:760px; margin:0 auto; } body.tv .kb-end .kb-aw { margin-top:14px; } body.tv .kb-aw div { font-size:17px; } body.tv .kb-aw b { font-size:22px; } body.tv .kb-end .kb-card { margin-top:10px; padding:14px 18px; } body.tv .kb-end .kb-card .ans { font-size:28px; } body.tv .kb-end .kb-card .who { font-size:17px; margin:0; } body.tv .kb-champ { font-size:52px; margin-top:0; } body.tv .kb-champ small { font-size:22px; margin-top:2px; }
+      body.tv .kb-in .kb-cats, body.tv .kb-in .kb-cats h4, body.tv .kb-in .gset, body.tv .kb-in .gset h4 { text-align:center; justify-content:center; } body.tv .kb-in .kb-cats h4 button { margin-left:0; font-size:15px; } body.tv .kb-in .kb-chips, body.tv .kb-in .gset .opts { justify-content:center; } body.tv .kb-in .gset h4, body.tv .kb-in .gset button { font-size:16px; } body.tv .kb-foot { position:sticky; bottom:0; margin-top:12px; } body.tv .kb-foot .kb-btn { font-size:24px; padding:13px 34px; }
       /* categories: chips in the lobby (host can toggle), and a tag on each question */
       .kb-cats { margin:14px 0 4px; text-align:left; }
       .kb-cats h4 { margin:0 0 6px; font-size:13px; color:var(--muted, #f3c6cc); font-weight:700; display:flex; gap:8px; align-items:center; }
@@ -85,7 +92,7 @@ GN.register('kithba', (root, api, kept) => {
       body.tv .kb-qcat { font-size:18px; padding:4px 14px; }
       .tvl .kb-cats { margin-top:4px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
       .tvl .kb-cats h4 { margin:0; font-size:15px; }
-      .tvl .kb-cat { font-size:clamp(13px, 2vh, 20px); padding:4px 10px; }
+      .tvl .kb-cat { font-size:clamp(13px, 2vh, 20px); padding:4px 10px; } .tvl .kb-cat small { display:none; } .tvl button.kb-cat { padding:5px 10px; } .tvl .kb-chips { gap:5px; }
       .tvl .tvl-slot { min-height:clamp(46px, 7.6vh, 74px); }
     </style>
     <div class="kb"><div class="kb-in" id="kbIn"></div></div>`;
@@ -100,13 +107,13 @@ GN.register('kithba', (root, api, kept) => {
 
   // big-screen lobby (QR code, room code, player slots), shared with the other TV games
   const lobby = GN.screenLobby(api, { logo: 'KITHBA', arabic: 'كذبة', tagline: 'The bluffing game from Bahrain: lie to your friends, find the truth.',
-    divider: '<div class="kb-saw" style="margin:0"></div>', rerender: () => render(true), extra: () => catsHtml('tv'), extraLeft: true });
+    divider: '<div class="kb-saw" style="margin:0"></div>', rerender: () => render(true), extra: () => catsHtml(), extraLeft: true, votes: true });
 
   // ---------- categories ----------
-  function catsHtml(where) {
+  function catsHtml() {
     const c = v && v.cats;
     if (!c || !c.list.length) return '';
-    const host = api.isHost && where !== 'tv';
+    const host = api.isHost;
     const chips = c.list.map((x) => (host
       ? `<button class="kb-cat ${x.on ? 'on' : ''}" data-cat="${esc(x.id)}" aria-pressed="${x.on}">${esc(x.icon)} ${esc(x.name)}<small>${x.n}</small></button>`
       : x.on ? `<span class="kb-cat ro on">${esc(x.icon)} ${esc(x.name)}</span>` : '')).join('');
@@ -138,10 +145,12 @@ GN.register('kithba', (root, api, kept) => {
       ${total ? `<div class="kb-bar"><i style="width:${pct}%"></i></div>` : ''}`;
   }
   const players = () => `<div class="kb-players">${v.players.map((p) => `<span class="kb-pl ${p.done ? 'done' : ''}" ${api.nap(p.id)}>${avatar(p.id, p.name)}${esc(p.name)}${p.id === api.me ? ' (you)' : ''}${p.done ? ' ✓' : ''}</span>`).join('')}</div>`;
+  const boardDiv = (n) => `<div class="kb-board ${n > 6 ? 'many' : ''}" style="--rows:${Math.ceil(n / 2)}">`;
   const hostSkip = () => (api.isHost && (v.phase === 'lie' || v.phase === 'pick') ? `<div class="kb-row"><button class="kb-btn ghost" data-act="skip">⏭ Skip the wait</button></div>` : '');
 
   function render(force) {
     if (!v) return;
+    if (isScreen() && v.phase === 'lobby') { lastKey = shownReveal = ''; lobby.draw(box); lobby.fit(box); return; }
     // re-render only when something visible changed (keeps the text box and focus intact)
     const k = JSON.stringify([v.phase, v.n, v.round && v.round.qi, v.myLie, v.myPick, v.myLikes, v.suggest, v.players && v.players.map((p) => p.done), v.reveal && v.reveal.length, v.left, api.isHost, v.ranking && v.ranking.length, v.cats && v.cats.list.map((x) => x.on).join()]);
     if (k === lastKey && !force) return;
@@ -207,16 +216,16 @@ GN.register('kithba', (root, api, kept) => {
         if (s.kind === 'truth') stamp = `<div class="kb-stamp truth">THE TRUTH ✓</div><div class="who">${s.pickers.length ? `${names(s.pickers)} found it · +${s.pts}` : 'Nobody found it! 😅'}</div>`;
         else if (s.kind === 'house') stamp = `<div class="kb-stamp house">HOUSE LIE 🤖</div><div class="who">Our own fake. Fooled ${names(s.pickers)}!</div>`;
         else stamp = `<div class="kb-stamp lie">KITHBA! كذبة</div><div class="who">A lie by <b>${names(s.authors)}</b> · +${s.pts}${s.authors.length > 1 ? ' each' : ''}</div>`;
-        h = `<div class="kb-q" dir="auto" style="font-size:16px">${qHtml(v.q)}</div>
+        h = `<div class="kb-q was" dir="auto">${qHtml(v.q)}</div>
           <div class="kb-card"><div class="ans" dir="auto">${esc(s.text)}</div>
           <div class="who">${s.pickers.length ? `Picked by ${names(s.pickers)}` : 'Nobody picked this'}</div>${stamp}</div>`;
         break;
       }
       case 'scores': {
         const g = v.gain || {};
-        h = `<div class="kb-q" dir="auto" style="font-size:16px">${esc(v.q).replace('_____', `<span class="blank" style="color:#16a085;border-color:#16a085">${esc(v.answer)}</span>`)}</div>
+        h = `<div class="kb-q was" dir="auto">${esc(v.q).replace('_____', `<span class="blank" style="color:#16a085;border-color:#16a085">${esc(v.answer)}</span>`)}</div>
           <div class="kb-h">Scores</div>
-          <div class="kb-board">${v.board.map((p, i) => `<div class="kb-brow ${p.id === api.me ? 'me' : ''}">${i + 1}. ${esc(p.name)} ${g[p.id] ? `<span class="plus">+${g[p.id]}</span>` : ''}<b>${p.score.toLocaleString()}</b></div>`).join('')}</div>
+          ${boardDiv(v.board.length)}${v.board.map((p, i) => `<div class="kb-brow ${p.id === api.me ? 'me' : ''}">${i + 1}. ${esc(p.name)} ${g[p.id] ? `<span class="plus">+${g[p.id]}</span>` : ''}<b>${p.score.toLocaleString()}</b></div>`).join('')}</div>
           ${v.unpicked && v.unpicked.length ? `<p class="kb-sub" style="margin-top:12px">Nobody fell for: ${v.unpicked.map((u) => `“${esc(u.text)}”${u.house ? ' (house)' : ` (${u.authors.map(esc).join(', ')})`}`).join(' · ')}</p>` : ''}
           ${v.src ? `<a class="kb-src" href="${esc(v.src)}" target="_blank" rel="noopener">Fact source: ${esc(v.src)}</a>` : '<span class="kb-src">Question added by the host</span>'}`;
         break;
@@ -226,25 +235,23 @@ GN.register('kithba', (root, api, kept) => {
         const aw = v.awards || {};
         const card = (icon, title, a, one, many) => (a ? `<div>${icon} ${title}<b>${esc(a.name)}</b>${a.n} ${a.n === 1 ? one : many}</div>` : '');
         const tied = v.ranking.filter((p) => p.score === w.score);
-        h = `<div class="kb-big">🏆 ${tied.length > 1 ? `${tied.map((p) => esc(p.name)).join(' & ')} tie!` : `${esc(w.name)} wins!`}<small>${w.score.toLocaleString()} points${tied.some((p) => p.id === api.me) ? ' — mabrook!' : ''}</small></div>
+        h = `<div class="kb-big kb-champ">🏆 ${tied.length > 1 ? `${tied.map((p) => esc(p.name)).join(' & ')} tie!` : `${esc(w.name)} wins!`}<small>${w.score.toLocaleString()} points${tied.some((p) => p.id === api.me) ? ' — mabrook!' : ''}</small></div>
           <div class="kb-saw"></div>
-          <div class="kb-board">${v.ranking.map((p, i) => `<div class="kb-brow ${p.id === api.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][i] || (i + 1) + '.'} ${esc(p.name)}<b>${p.score.toLocaleString()}</b></div>`).join('')}</div>
-          <div class="kb-aw">${card('🤥', 'Kaththab (best liar)', aw.liar, 'player fooled', 'players fooled')}${card('🔎', 'Truth finder', aw.sleuth, 'truth found', 'truths found')}${card('❤️', 'Crowd favourite', aw.fan, 'like', 'likes')}${card('🐑', 'Easiest to fool', aw.gullible, 'time fooled', 'times fooled')}</div>
-          ${v.bestLie ? `<div class="kb-card"><div class="who">Lie of the game</div><div class="ans">${esc(v.bestLie.text)}</div><div class="who">by ${v.bestLie.by.map(esc).join(', ')} · ${v.bestLie.likes} ❤️</div></div>` : ''}
-          ${catsHtml('over')}${api.settingsHtml('over')}
+          <div class="kb-end ${v.ranking.length > 6 ? 'many' : Object.values(aw).some(Boolean) || v.bestLie ? '' : 'solo'}">${boardDiv(v.ranking.length)}${v.ranking.map((p, i) => `<div class="kb-brow ${p.id === api.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][i] || (i + 1) + '.'} ${esc(p.name)}<b>${p.score.toLocaleString()}</b></div>`).join('')}</div>
+          <div><div class="kb-aw">${card('🤥', 'Kaththab (best liar)', aw.liar, 'player fooled', 'players fooled')}${card('🔎', 'Truth finder', aw.sleuth, 'truth found', 'truths found')}${card('❤️', 'Crowd favourite', aw.fan, 'like', 'likes')}${card('🐑', 'Easiest to fool', aw.gullible, 'time fooled', 'times fooled')}</div>
+          ${v.bestLie ? `<div class="kb-card"><div class="who">Lie of the game</div><div class="ans">${esc(v.bestLie.text)}</div><div class="who">by ${v.bestLie.by.map(esc).join(', ')} · ${v.bestLie.likes} ❤️</div></div>` : ''}</div></div>
+          ${catsHtml()}${api.settingsHtml()}
           ${lobby.strip()}
-          <div class="kb-row" style="justify-content:center;margin-top:16px">${api.isHost ? '<button class="kb-btn red" data-act="start">Play again (new questions)</button>' : '<p class="kb-sub">Waiting for the host to start another game…</p>'}</div>`;
+          <div class="kb-row kb-foot" style="justify-content:center">${api.isHost ? '<button class="kb-btn red" data-act="start">Play again (new questions)</button>' : `<p class="kb-sub">Waiting for ${esc(api.hostName)} to start another game…</p>`}</div>`;
         break;
       }
-      case 'lobby':
-        h = isScreen() ? lobby.html() : '';
-        break;
       default:
         h = '';
     }
-    lobby.mark(box, v.phase === 'lobby');
+    lobby.mark(box, false); delete box.dataset.h;
     shownReveal = revealKey;
     box.innerHTML = h;
+    lobby.fit(box, `${v.phase}${v.n}${revealKey}`);
     const inp = box.querySelector('#kbLie');
     if (inp) {
       inp.addEventListener('input', () => { draft = inp.value; });
@@ -309,7 +316,7 @@ GN.register('kithba', (root, api, kept) => {
     // the big screen draws its own lobby instead of the shared waiting panel
     ownLobby: () => isScreen() && v && v.phase === 'lobby',
     // phones: category chips under the player list in the shared lobby panel
-    panelExtra: () => (v && v.phase === 'lobby' ? catsHtml('panel') : ''),
+    panelExtra: () => (v && v.phase === 'lobby' ? catsHtml() : ''),
     panelClick: (e) => catClick(e),
     destroy() { lobby.destroy(); },
   };

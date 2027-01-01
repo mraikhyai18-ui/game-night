@@ -1,6 +1,6 @@
 # LAN Game Night
 
-Party and board games for everyone on the same Wi-Fi. One computer hosts; everyone else opens a link on their phone. Nothing to install on the phones, and no internet needed once it's running.
+Party and board games for everyone on the same Wi-Fi. One computer runs the program; everyone else opens a link on their phone. Any device can be the shared screen that runs a game (see *Hosting on any device*). Nothing to install on the phones, and no internet needed once it's running.
 
 ### Party games
 
@@ -58,7 +58,7 @@ The whole suite uses one style, **Sticker Pop (dark)**, in `public/theme.css`: d
 - Pick a game → **Quick match** (joins anyone waiting for that game) or **Private room** (friends join with its QR code, link or 4-letter code). Open tables also show on the home screen.
 - **The QR code:** every waiting room shows it. Tap it to make it big for people across the table, or to send the link. Once the game has started, a tap on the room code in the top corner shows it again.
 - **Joining by link or QR code:** it opens a page with only that game on it: who's already in, a box for your name and one button. Your phone remembers the name for next time. Opening the link again in a browser that's already playing offers that seat back (*Play here*); *I'm someone else* brings up the name box for a second person.
-- 2-player games start as soon as the second person joins. Quick Draw, Kithba, Nukta, Khamsa, Shilla and Jibna have a lobby; the 👑 host taps **Start**.
+- 2-player games start as soon as the second person joins, unless a device hosts. Quick Draw, Kithba, Nukta, Khamsa, Shilla and Jibna have a lobby; the 👑 host taps **Start**. The first one in is the host, and can hand the 👑 to anyone.
 - **Game length:** in games that have rounds, the host picks how long a game lasts. They choose it in the lobby, or on the end screen before *Play again* or *Rematch*. Everyone else, and the TV, sees the choice. It can't be changed mid-game.
 
   | Game | Choice | Default |
@@ -74,6 +74,20 @@ The whole suite uses one style, **Sticker Pop (dark)**, in `public/theme.css`: d
   In Cornhole the host picks it while waiting for the opponent.
 - Extra people who join a full game watch, and take the next free seat.
 - Turn your sound on; every game has sound and most vibrate on Android.
+
+### Hosting on any device
+
+A TV, a laptop, a tablet or a spare phone can run the game, all ten of them. That device becomes the **shared screen** everybody looks at, and it's **in charge** (👑): Start, the settings, computer players, the next game. It doesn't take a seat; people play on their own phones.
+
+- **Host a new game:** on that device tap the green **📺 Host on this device** box on the home page and pick a game, or tap any game and then **📺 Host on this device**. It shows a QR code, the address and the room code. The room is private: only people with the code get in.
+- **Take over a room that's already open:** type its code in the same box, below the games. Or open the room's link on that device and tap **📺 Host on this device instead**. Whoever has the 👑 is asked first. If they're away, it takes over at once.
+- **Use the phone in your hand:** in the waiting room tap **📺 Host on another device**, then **Make this the shared screen**. You give up your seat there.
+- **Hand over the 👑:** to any phone or screen in the room, and back again. The shared screen keeps showing the game either way.
+- **Two-player games** wait for **Start** when a device hosts. With more than two people the end screen has **Rematch** and, for the next in line, **Noor plays next**: the winner stays on.
+- **If the hosting device sleeps or drops out,** the game goes on, somebody else has the 👑 meanwhile, and it gets it back. Reloading the page is fine. If it leaves for good (**Exit** or **Leave**), the room carries on without it.
+- **Quick Draw** never shows the green signal on the shared screen, since it could come a moment before or after the phones'.
+- **Phones can't connect?** On Wi-Fi the QR code points at this computer's own address, even if its screen was opened as `localhost`. With more than one network (Ethernet and Wi-Fi, a VPN), tap **Try another address** under the QR code. Guest networks often block devices from seeing each other.
+- **Bookmarks:** `http://localhost:3000/?screen=khamsa` (or any other game) hosts straight away. `…/?room=CODE&tv=1` only shows a game, without running it.
 
 ### Locked phones, other apps, and coming back
 
@@ -96,25 +110,13 @@ Only **Leave** gives up a seat. A phone that locks, switches to another app or l
   - ⚽ **Football** (18): World Cup stories, Messi, Ronaldo, Pelé, Maradona, Leicester's 5,000-1 title, and Bahrain's first Gulf Cup.
   - 🚗 **Car logos** (22): what the badges really mean (Alfa Romeo's serpent, Subaru's stars, BMW's "propeller", Ferrari's horse, Koenigsegg's ghost…).
   - 🌍 **Geography** (18), 📜 **Proverbs** (18, English and Arabic) and 💡 **General trivia** (18).
-- **Pick the categories:** in the lobby the host (VIP) taps the category chips to switch them on or off. Everyone else, and the TV, sees the choice. It can be changed again on the end screen before "Play again". If the chosen categories have fewer than 7 questions, the game tops up from the others and the lobby says so. Each question shows its category.
+- **Pick the categories:** in the lobby the host (👑) taps the category chips to switch them on or off. Everyone else, and the TV, sees the choice. It can be changed again on the end screen before "Play again". If the chosen categories have fewer than 7 questions, the game tops up from the others and the lobby says so. Each question shows its category.
 - IMDb doesn't allow automated reading, so the film and TV facts were checked against Fandom wikis and Wikipedia plot sections (for what happens on screen), and studio pages, Netflix and fact-check sites (for behind-the-scenes facts). The link on each answer is the page that was actually checked.
 - Questions saved or exported before the split (category "Movies & TV") load as Hollywood.
-- **Show it on a TV, Jackbox-style:** in the lobby, open the link it shows (`…/?room=CODE&tv=1`) on a laptop or smart-TV browser. That screen joins as a big display and never takes a player seat.
+- **On a TV, Jackbox-style:** host it there (see *Hosting on any device*). Questions, answers, reveals and scores play out on the TV, and the phones are the controllers.
 - You can't sneak the real answer in as your lie (or something too close, like "747" or "fiberglass"); identical lies are merged and both authors score.
 - The host can **⏭ skip the wait** if someone's gone quiet; timers keep it moving anyway (60 s to lie, 30 s to choose).
 - Questions don't repeat until the bank runs out, across rooms and restarts (see *No repeats* below).
-
-### Multiplayer Kithba on a TV (Jackbox-style)
-
-1. On the computer plugged into the TV (or any laptop), open the game and tap **Show Kithba on this screen** in the red *Multiplayer Kithba* box. Bookmark `http://localhost:3000/?screen=kithba` to skip that step.
-2. The screen shows the Kithba logo, a **QR code**, the address and a 4-letter **room code**. Players scan the QR with their phone camera (or type the address), enter their name and tap **Play**.
-3. The **first phone in is the VIP** ⭐ and gets an **Everybody's in** button. Everyone else just waits. The screen shows who has joined.
-4. Questions, answers, reveals and scores play out on the TV; phones are the controllers. When everyone leaves, the screen goes back to its lobby with the same code for the next group.
-
-Notes:
-- The QR always points at this computer's **Wi-Fi address**, even if the screen was opened as `localhost`. If the computer has more than one network (Ethernet + Wi-Fi, a VPN), tap **Try another address** under the QR until phones can connect.
-- Refreshing the TV page rejoins the same room. **Full screen** is in the top corner.
-- Phones and the TV must be on the same Wi-Fi. Guest networks often block devices from seeing each other.
 
 ### Add your own questions (admin page)
 
@@ -143,20 +145,20 @@ Your questions are saved in `data/kithba-questions.json` next to the game, so th
 
 ## Nukta: the Quiplash-style one
 
-**Nukta** (نكتة, "a joke") is for 3–8 players. It's best on a TV: tap **Show Nukta on this screen** under *Big-screen games*, or bookmark `http://localhost:3000/?screen=nukta`. It works the same way as Multiplayer Kithba: scan the QR, the first phone in is the VIP. It also works phones-only from the Nukta card.
+**Nukta** (نكتة, "a joke") is for 3–8 players. It's best on a TV: host it there (see *Hosting on any device*). It also works with only phones.
 
 - **Rounds 1 and 2:** everyone gets 2 prompts on their phone, and each prompt goes to exactly 2 players. Write something funny (45 characters max), or tap **🛟 Safety quip** if you're stuck.
 - **Head to head:** each prompt is shown with its two answers. Everyone else votes for the funnier one, and so do watchers and computer players. The authors stay anonymous until the votes are in.
 - **Points:** each matchup is worth 1,000 (2,000 in round 2), split by vote share. The winner gets +100. Winning every vote (with at least 2 votes) is a **NUKTA!** and earns +250. Identical answers are a **JINX**: no points. If only one of the two answered, that player wins by default (+500).
 - **The Last Nukta:** everyone answers the same prompt and gets 3 votes to hand out (never to their own). Each vote is worth 300.
 - At the end: awards for most NUKTAs, most votes, most wins and "played it safe", plus the answer of the game.
-- **Computer players:** the VIP can add them to reach 3 players. They answer with safety quips and vote at random, so they make up the numbers but they aren't funny.
-- **240 original prompts in 5 categories.** The VIP taps the category chips in the lobby (or on the end screen before *Play again*); the TV and the other phones show what's on. Prompts don't repeat until all of them have been played (see *No repeats* below).
+- **Computer players:** the host can add them to reach 3 players. They answer with safety quips and vote at random, so they make up the numbers but they aren't funny.
+- **240 original prompts in 5 categories.** The host taps the category chips in the lobby (or on the end screen before *Play again*); the TV and the other phones show what's on. Prompts don't repeat until all of them have been played (see *No repeats* below).
   - 😂 **Classic** (120): everyday and Gulf-flavoured.
   - 🙊 **No offense** (30): about the people playing, in the style of *No Offense* and *The Votes Out*. `{name}` becomes someone in the room, never one of the two people answering it: *"The first rule of Yusuf's house"*.
   - 🃏 **Fill the blank** (30): a sentence with a gap, *Cards Against Humanity*-style but family-friendly: *"Plot twist: the butler was _____ all along."*
   - ⚡ **Quick wits** (30): tiny prompts that want a one- to three-word answer: *"A three-word horror story"*.
-  - 🌶️ **Spicy (adults)** (30): exes, funerals, in-laws, getting fired. Ruder and darker, but no slurs, sex or religion. **Off by default**, and a game never borrows a Spicy prompt to top up a short category unless the VIP switched it on. When it's on, the lobby says so on every screen.
+  - 🌶️ **Spicy (adults)** (30): exes, funerals, in-laws, getting fired. Ruder and darker, but no slurs, sex or religion. **Off by default**, and a game never borrows a Spicy prompt to top up a short category unless the host switched it on. When it's on, the lobby says so on every screen.
   - If the chosen categories run short, prompts from the other (non-Spicy) categories are mixed in and the lobby says so.
 
 ### Add your own prompts (admin page)
@@ -189,7 +191,7 @@ Saved in `data/nukta-prompts.json`.
 - **Last call:** when nobody has room for another row, everyone gets one more turn (a black Jack can open the board again). Then the most rows wins, then the most fours in a row, then threes. The board marks what decided it.
 - **On your phone:** squares you hold a card for are tinted green on your turn, a white dot marks chips put down since your last turn, and the newest chip pulses. Each team's chips have their own shape as well as colour. Tap a card while you wait to see where it goes.
 - **Someone's gone quiet?** After 30 seconds the host gets **Play for them**, and the computer takes that one turn. If their phone is locked or in another app, the computer does it by itself after 30 seconds. If someone leaves, the computer plays their cards until they (or anyone else) join again.
-- **On a TV:** open the link the lobby shows (`…/?room=CODE&tv=1`), or start from the TV with `http://localhost:3000/?screen=khamsa`. The TV shows the board, never anyone's cards.
+- **On a TV:** host it there (see *Hosting on any device*). The TV shows the board, never anyone's cards.
 
 ### Chat
 
@@ -197,8 +199,8 @@ Tap 💬 at the top to write to everyone, or send a quick reply with one tap (�
 
 - **Your turn?** A green **Your turn** button in the chat takes you straight back to the board.
 - **Everyone sees every message.** There are no private or team-only messages.
-- **The 👑 host can turn the chat off** (💬 → *Turn off*), which also wipes it, and on again.
-- **In Quick match rooms**, where strangers can join, there are only the quick replies, no typing. The same goes for a room opened on the TV.
+- **The 👑 host can turn the chat off** (💬 → *Turn off*), which also wipes it, and on again. A shared screen that hosts has the same button; it can read along, but not write.
+- **In Quick match rooms**, where strangers can join, there are only the quick replies, no typing.
 - **Nothing is saved.** The room remembers the last 50 messages, so a phone that was locked can catch up. They're gone when the room closes.
 
 Fairness was checked by simulation (computer against computer) on both boards: with even teams each side wins about half the games, whoever goes first wins about 54%, and two against one comes out around 60/40 for the pair. A two-team game takes about 45 turns in all.
@@ -213,7 +215,7 @@ Fairness was checked by simulation (computer against computer) on both boards: w
 - **Then the cards are shown,** from place 1 down. If no hand is weaker than the one before it, you find a pearl. If one is, a shark gets there first. **Three pearls win, three sharks lose.** Exact ties are fine either way round.
 - **Levels:** *Easy* is just the dives. On *Normal*, every pearl makes the next dive harder with a twist (fog hides the earlier places, a stuck anchor, everyone gets three cards…) and every shark sends help (whisper a card to someone, everyone passes one on, a spare Jack…). *Hard* adds a twist that stays all game. *Expert* has two twists every dive, no help, and the second shark ends it. There are 11 twists and 10 helpers, explained when they come up.
 - **Computer divers** fill the crew up, and never peek at your cards.
-- **On a TV:** open the link the lobby shows (`…/?room=CODE&tv=1`), or start from the TV with `http://localhost:3000/?screen=shilla`. It shows the rope and the shared cards, never anyone's own.
+- **On a TV:** host it there (see *Hosting on any device*). It shows the rope and the shared cards, never anyone's own.
 
 ## Jibna
 
@@ -234,7 +236,7 @@ Fairness was checked by simulation (computer against computer) on both boards: w
 - **Goods:** *milk* fills your four vats, each worth an extra cheese without a helper. *Fruit* goes with some cheeses, and at the end your date cheeses are multiplied by your fig cheeses. *Bricks* build four improvements for your dairy, two bricks each. *Orders* are worth points once you make exactly that cheese.
 - **The end:** the turn in which somebody makes their last cheese (15, or 10 in a short game). Tap the names at the top for the points so far.
 - **Someone's gone quiet?** After 45 seconds the host gets **Go on**, and the computer finishes that turn for them.
-- **On a TV:** `…/?room=CODE&tv=1`, or `http://localhost:3000/?screen=jibna`. It shows all four places at once.
+- **On a TV:** host it there (see *Hosting on any device*). It shows all four places at once.
 
 Balance was checked by simulation (computer against computer): the four places bring in about the same, and the four dairies end up within a point of each other. Full games end around 65 to 75 points, with the winner 5 to 7 ahead.
 
@@ -270,16 +272,16 @@ The host computer runs the physics on a background thread and sends every phone 
 - `games/khamsa.js`, `public/games/khamsa.js`: Khamsa's rules, teams and computer players; the board, hand and TV view
 - `games/shilla.js`, `games/shilla-mind.js`, `games/card-hands.js`, `public/games/shilla.js`: Shilla's rules, twists and helpers; how its computer divers judge a hand; which hand beats which; the screen
 - `games/jibna.js`, `games/jibna-board.js`, `games/jibna-mind.js`, `public/games/jibna.js`: Jibna's rules; the four places and what they're worth; how its computer players plan a turn; the screen
-- `public/screen-lobby.js`: the shared big-screen lobby (QR code, room code, player slots)
+- `public/screen-lobby.js`: the shared screen's waiting room (QR code, room code, who's in, Start), and how others join
 - `chat.js`, `public/chat.js`: the chat: who may write, how much and how fast; the panel and the bubbles
 - `games/kithba-store.js`, `admin.js`, `public/admin.html`: your questions, the admin API and page
-- `public/vendor/qrcode.js`: QR code generator (Kazuhiko Arase, MIT) for the big-screen lobby
+- `public/vendor/qrcode.js`: QR code generator (Kazuhiko Arase, MIT)
 - `data/` (created on first run): your questions, what's been played, and the admin PIN — back this folder up if you care about your questions
-- `test/`: `npm test` (Node 22+) runs 173 rule, physics, AI, admin, chat and multiplayer tests
+- `test/`: `npm test` (Node 22+) runs 179 rule, physics, AI, admin, chat and multiplayer tests
 
 ## Adding a game
 
-Write `games/yourgame.js` exporting `meta` and `create(room)` returning `{ seatsChanged, message, view, tick?, stuck? }` (`stuck()` says whether the game has to wait for someone who's away), a matching `public/games/yourgame.js` that calls `GN.register('yourgame', (root, api) => ...)`, then add both to `server.js` and `index.html`. `connect4.js` is the simplest to copy from. `chat: true` in `meta` gives the game the chat; the top of `public/chat.js` says how it can tell the chat where names are, so that bubbles stay out of the way.
+Write `games/yourgame.js` exporting `meta` and `create(room)` returning `{ seatsChanged, message, view, tick?, stuck? }` (`stuck()` says whether the game has to wait for someone who's away), a matching `public/games/yourgame.js` that calls `GN.register('yourgame', (root, api) => ...)`, then add both to `server.js` and `index.html`. `connect4.js` is the simplest to copy from. Every game can be hosted on a shared screen: that's a member without a seat (`watchOnly`), whose page has the class `tv`; `GN.screenLobby(api, …)` draws its waiting room. `chat: true` in `meta` gives the game the chat; the top of `public/chat.js` says how it can tell the chat where names are, so that bubbles stay out of the way.
 
 ## Known limits
 

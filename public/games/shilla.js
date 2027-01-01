@@ -124,6 +124,7 @@ GN.register('shilla', (root, api) => {
         .sl.wide .sl-info { gap:1vh; padding:0; } .sl.wide .sl-note { font-size:clamp(15px, 2.1vh, 24px); padding:1vh 1vw; border-radius:16px; } .sl.wide .sl-table { gap:1vw; padding:2.4vh 0; } .sl.wide .sl-table .sl-c { --w:min(7.4vw, 14.5vh); border-width:3px; box-shadow:0 6px 0 var(--ink); }
         .sl.wide .sl-side { align-self:center; margin:0 0 3vh; padding:2.4vh 1.6vw; border-radius:26px; } .sl.wide .sl-hand .sl-c { --w:104px; border-width:3px; } .sl.wide .sl-hand.three .sl-c { --w:84px; } .sl.wide .sl-my { gap:22px; } .sl.wide .sl-my .tx b { font-size:28px; } .sl.wide .sl-my .tx p { font-size:19px; } .sl.wide .sl-my .btn { min-height:52px; font-size:19px; padding:8px 26px; } .sl.wide .sl-say h3 { font-size:clamp(28px, 4.6vh, 56px); } .sl.wide .sl-say p { font-size:clamp(18px, 2.6vh, 30px); margin:6px 0 14px; } .sl.wide .sl-pick button { min-height:52px; font-size:22px; } .sl.wide .sl-pick.kinds button { font-size:18px; } .sl.wide .sl-pick .by .sl-av { width:26px; height:26px; font-size:14px; }
       }
+      @media (orientation:portrait) and (min-width:600px) { body.tv .sl { zoom:1.5; } } /* (a tablet held upright) */
       body.tv .sl-q { display:none; } body.tv .sl-row { cursor:default; } body.tv .sl-row.can .bg { border-color:rgba(255,255,255,.42); background:rgba(6,12,38,.2); }
       @media (prefers-reduced-motion: reduce) { .sl *, .sl-bang { animation-duration:.01s !important; animation-iteration-count:1 !important; transition-duration:.01s !important; } .sl-sea .swim, .sl-sea .bub { display:none; } .sl-bang { animation:none !important; } }
     </style>
@@ -326,14 +327,14 @@ GN.register('shilla', (root, api) => {
     }
     if (v.phase === 'result') {
       const not = v.players.filter((x) => !x.ok && !x.ai).map((x) => x.seat);
-      return `<div class="sl-say"><h3>${v.good ? 'You found a pearl!' : 'A shark got there first'}</h3><p>${whatWentWrong()}</p>${isScreen() ? lobby.strip() : p && !p.ok ? `<div class="go">${btn('ok', `Next dive${not.length > 1 ? ` (${v.players.filter((x) => !x.ai).length - not.length}/${v.players.filter((x) => !x.ai).length})` : ''}`, 'sl-go')}</div>` : `<p>Waiting for ${not.length ? list(not) : 'the others'}…</p>${v.idle && api.isHost ? `<div class="go">${btn('go', 'Go on without them', '')}</div>` : ''}`}</div>`;
+      return `<div class="sl-say"><h3>${v.good ? 'You found a pearl!' : 'A shark got there first'}</h3><p>${whatWentWrong()}</p>${p && !p.ok ? `<div class="go">${btn('ok', `Next dive${not.length > 1 ? ` (${v.players.filter((x) => !x.ai).length - not.length}/${v.players.filter((x) => !x.ai).length})` : ''}`, 'sl-go')}</div>` : `<p>Waiting for ${not.length ? list(not) : 'the others'}…</p>${v.idle && api.isHost ? `<div class="go">${btn('go', 'Go on without them', '')}</div>` : ''}`}${lobby.strip()}</div>`;
     }
     if (v.phase === 'over') {
       return `<div class="sl-say"><h3>${v.won ? '🏆 The crew wins!' : 'The sharks win this time'}</h3><p>${whatWentWrong()} ${v.won ? `Three pearls in ${v.dive} dives.` : `You found ${v.pearls || 'no'} pearl${v.pearls === 1 ? '' : 's'}.`}</p>
-        ${isScreen() ? lobby.strip() : api.isHost ? `<div class="go">${btn('lobby', 'Level & crew', 'ghost')}${btn('start', 'Play again')}</div>` : `<p>Waiting for ${esc(api.nameOf(api.room && api.room.host))} to start another…</p>`}</div>`;
+        ${api.isHost ? `<div class="go">${btn('lobby', 'Level & crew', 'ghost')}${btn('start', 'Play again')}</div>` : isScreen() ? '' : `<p>Waiting for ${esc(api.hostName)} to start another…</p>`}${lobby.strip()}</div>`;
     }
     const [title, sub, buttons] = status();
-    if (!p) return `<div class="sl-say"><h3>${title}</h3><p>${isScreen() && !busyWith() && v.players.every((x) => !x.places[v.round]) ? 'Take a place on your phone.' : sub}</p>${isScreen() ? '' : `${buttons}<p>You're watching. You're in from the next dive if there's a free seat.</p>`}</div>`;
+    if (!p) return `<div class="sl-say"><h3>${title}</h3><p>${isScreen() && !busyWith() && v.players.every((x) => !x.places[v.round]) ? 'Take a place on your phone.' : sub}</p>${isScreen() ? (buttons ? `<div class="go">${buttons}</div>` : '') : `${buttons}<p>You're watching. You're in from the next dive if there's a free seat.</p>`}</div>`;
     const step = busyWith(), choose = step && (step.kind === 'pass' ? v.passing === undefined : step.seat === v.seat);
     const hand = v.hand.map((c) => (choose ? card(c, picked === c ? 'on' : '', 'button', `data-give="${c}"`) : card(c, v.passing === c ? 'dim' : dealt ? 'flip' : ''))).join('');
     return `<div class="sl-my"><div class="sl-hand ${v.hand.length > 2 ? 'three' : ''}">${hand}</div><div class="tx"><b>${title}</b><p>${sub}</p>${buttons}
@@ -344,7 +345,7 @@ GN.register('shilla', (root, api) => {
   function render(news = {}) {
     const tv = q('slTv'), onTvLobby = isScreen() && (!v || v.phase === 'lobby');
     tv.style.display = onTvLobby ? '' : 'none';
-    if (onTvLobby) { tv.innerHTML = lobby.html(); lobby.mark(tv, true); return; }
+    if (onTvLobby) { lobby.draw(tv); return; }
     lobby.mark(tv, false);
     if (!v || !v.players) return;
     dealt = !!news.dealt;

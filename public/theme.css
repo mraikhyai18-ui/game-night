@@ -42,7 +42,7 @@ input::placeholder { color: var(--muted); }
 [data-game=quickdraw] { --c: #ff9154; }
 [data-game=khamsa] { --c: #ff8ad1; } [data-game=shilla] { --c: #5ec8ff; } [data-game=jibna] { --c: #ffe07a; }
 /* invited by a link or a QR code: nothing on the page but that game, who's in, your name and one button */
-#home.invited > :not(h1, #card, #invite, #inHome) { display: none !important; }
+#home.invited > :not(h1, #card, #invite, #inHome, #inHost) { display: none !important; }
 #home.invited h1 { font-size: 27px; margin-bottom: 18px; }
 #invite { background: var(--c, #ffd23f); color: var(--dark); border: 2.5px solid var(--ink); border-radius: 26px; box-shadow: 0 6px 0 var(--ink), inset 0 0 0 2px rgba(255,255,255,.3); padding: 18px 18px 20px; }
 #invite .top { display: flex; align-items: center; gap: 14px; }
@@ -65,25 +65,28 @@ input::placeholder { color: var(--muted); }
   #invite { padding: 12px 14px 15px; border-radius: 22px; } #invite .top { gap: 11px; } #invite .ic { width: 48px; height: 48px; font-size: 27px; border-radius: 14px; }
   #invite h2 { font-size: 24px; } #invite .rm { margin-top: 3px; font-size: 12.5px; } #inWho { margin-top: 9px; font-size: 15px; line-height: 1.25; }
   #invite label { margin: 9px 0 4px; font-size: 15px; } #invite input { font-size: 19px; padding: 9px 14px; } #inErr { margin-top: 6px; font-size: 14px; } #invite .btn { margin-top: 10px; min-height: 48px; font-size: 18px; }
-  #inHome { margin-top: 12px; }
+  #inHome, #inHost { margin-top: 10px; padding: 8px 14px; }
 }
-#inHome { display: block; margin: 18px auto 0; padding: 12px 16px; background: none; border: 0; color: var(--muted); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+#inHome, #inHost { display: block; margin: 18px auto 0; padding: 12px 16px; background: none; font-size: 16px; border: 0; color: var(--muted); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 #card .row.stack { flex-direction: column; } #card .row.stack .btn { width: 100%; flex: none; }
 #invite.gone { --c: #b9b0de; } #invite.gone :is(label, input, .btn, .rm, #inErr) { display: none; }
-#invite.gone + #inHome { width: 100%; padding: 15px; border: 2.5px solid var(--ink); border-radius: 16px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; box-shadow: 0 4px 0 var(--ink); }
-/* big-screen blocks */
-.tvsec, .tvsec.nk { border: 2.5px solid var(--ink) !important; box-shadow: 0 5px 0 var(--ink); border-radius: 22px; color: var(--dark); background: #ff6b81 !important; }
-.tvsec.nk { background: #b388ff !important; }
-.tvsec h3 { font-size: 21px; font-weight: 700; } .tvsec .ar { opacity: 1; }
-.tvsec p, .tvsec.nk p, .tvsec .steps, .tvsec.nk .steps { color: var(--dark); font-size: 14px; }
-.tvsec .steps li { background: #fff; border: 2px solid var(--ink); font-weight: 600; color: var(--dark); }
-.tvsec .btn.primary, .tvsec.nk .btn.primary { background: var(--dark); color: #fff; border-color: var(--ink); }
+#inHost:not(.hidden) + #inHome { margin-top: 0; } #invite.gone ~ #inHost { display: none; }
+#invite.gone ~ #inHome { width: 100%; padding: 15px; border: 2.5px solid var(--ink); border-radius: 16px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; box-shadow: 0 4px 0 var(--ink); }
+/* hosting: one card on the home page, for every game */
+#codeRow { margin-top: 12px; } #codeRow .btn { min-width: 92px; } .err:empty { display: none; }
+#hostCard { margin: 20px 0 4px; padding: 16px; border: 2.5px solid var(--ink); border-radius: 22px; background: #4ade80; color: var(--dark); box-shadow: 0 5px 0 var(--ink), inset 0 0 0 2px rgba(255,255,255,.3); }
+#hostCard h3 { margin: 0; font-size: 22px; font-weight: 700; } #hostCard p { margin: 4px 0 13px; font-size: 15px; line-height: 1.35; } #hostCard .btn { background: var(--dark); }
 /* sheet */
 #sheetBack { background: rgba(5,3,15,.6); }
 #sheet { background: var(--panel); border: 2.5px solid var(--ink); border-bottom: 0; border-radius: 26px 26px 0 0; }
 #sheet .ic { font-size: 34px; width: 64px; height: 64px; display: grid; place-items: center; background: #4ade80; border: 2.5px solid var(--ink); border-radius: 18px; box-shadow: 0 4px 0 var(--ink); }
 #sheet h2 { font-size: 28px; font-weight: 700; margin-top: 12px; }
 #sheet p { color: var(--muted); font-size: 15px; }
+#sheet { max-height: 100%; overflow: auto; } #sheet > .btn, #shGame .btn + .btn { margin-top: 10px; }
+.btn.two { flex-direction: column; gap: 1px; padding: 9px 14px 10px; line-height: 1.25; } .btn.two b { font-size: 17.5px; font-weight: 700; } .btn.two small { font-size: 13px; font-weight: 500; opacity: .85; text-align: center; }
+#shPick h2 { margin: 0 0 2px; } #shPick p { margin: 0 0 12px; } .hgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+#sheet .hgrid .btn.btn { margin: 0; } .hgrid .btn { justify-content: flex-start; gap: 9px; padding: 7px 10px; min-height: 50px; background: var(--c); color: var(--dark); font-size: 16px; line-height: 1.1; text-align: left; } .hgrid .btn i { font-style: normal; font-size: 23px; }
+#hostOwn { margin-top: 16px; } #hostOwn p { margin-bottom: 7px; } #hostOwn .err { margin: 8px 0 0; color: #ffcf6b; font-weight: 600; }
 /* room */
 #bar { background: var(--panel); border-bottom: 2.5px solid var(--ink); }
 #bar .t { font-weight: 700; font-size: 18px; }
@@ -97,6 +100,19 @@ input::placeholder { color: var(--muted); }
 #panel { background: rgba(27,21,51,.97); color: #fff; }
 #panel h2 { font-size: 28px; font-weight: 700; }
 #panel h2 .ic { display: inline-block; margin-right: 2px; }
+/* after a two-player game: another one, or the next in line. On a shared screen everything on the end card is bigger */
+.g-again .btn { width: 100%; } .g-again .btn + .btn { margin-top: 9px; } .g-again:not(:empty) + .btn { margin-top: 9px; }
+body.tv .g-over .box { max-width: min(90vw, 84vh); padding: 3.4vh 3vw; } body.tv .g-over h2 { font-size: clamp(28px, min(7vh, 9vw), 84px); line-height: 1.1; } body.tv .g-over p { font-size: clamp(18px, 3.6vh, 44px); margin-bottom: 2.4vh; } body.tv .g-over .btn { min-height: clamp(48px, 7.4vh, 80px); font-size: clamp(18px, 3vh, 36px); } body.tv .gset h4 { font-size: clamp(14px, 2.3vh, 26px); } body.tv .gset button, body.tv .gset .ro { font-size: clamp(14px, 2.3vh, 26px); }
+body.tv .g-over .gset, body.tv .g-over .gset h4 { text-align: center; } body.tv .g-over .gset .opts { justify-content: center; margin-bottom: 14px; }
+/* (a phone on its side as the shared screen: everything on the end card still fits) */
+@media (orientation: landscape) and (max-height: 480px) {
+  body.tv .g-over { padding: 6px; } body.tv .g-over .box { max-width: min(94vw, 620px); max-height: 100%; overflow-y: auto; padding: 8px 18px 12px; } body.tv .g-over h2 { font-size: 23px; } body.tv .g-over p { font-size: 15px; margin: 0 0 6px; } body.tv .g-over .btn { min-height: 42px; font-size: 16px; }
+  body.tv .g-over .gset { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 8px; } body.tv .g-over .gset h4, body.tv .g-over .gset .opts { margin: 0; } body.tv .g-over .gset button { padding: 5px 11px; }
+  body.tv .g-again { display: flex; flex-wrap: wrap; gap: 0 10px; } body.tv .g-again .btn { flex: 1; width: auto; } body.tv .g-again .btn + .btn { margin-top: 0; } body.tv .g-again .tvl-strip { flex: 1 0 100%; margin-top: 8px; font-size: 14px; }
+}
+/* the 👑 */
+.crownbtn { margin-top: 14px; min-height: 44px; font-size: 15px; }
+#ask .pick { margin: 0 0 14px; } #ask .pick small { display: block; margin: 0 2px 6px; font-size: 14px; font-weight: 700; } #ask .pick em { display: block; margin: 7px 2px 0; font-style: normal; font-size: 14px; line-height: 1.35; color: var(--muted); } #ask .pick em b { color: #fff; overflow-wrap: anywhere; }
 /* how others join: a QR code to scan and the room code. A tap makes it big */
 .joincard { display: flex; align-items: center; gap: 16px; width: 100%; margin: 12px 0 2px; padding: 9px 16px 9px 9px; border: 2.5px solid var(--ink); border-radius: 24px; background: #fff; color: var(--dark); box-shadow: 0 5px 0 var(--ink); font: inherit; text-align: left; cursor: pointer; transition: transform .08s, box-shadow .08s; }
 .joincard:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
@@ -147,7 +163,7 @@ input[type=text]:focus { box-shadow: 0 3px 0 var(--ink), inset 0 0 0 1.5px rgba(
 #sheet { box-shadow: var(--rim); }
 .g-over .box { box-shadow: 0 6px 0 var(--ink), var(--rim); }
 /* the bright stickers get a softer white rim too */
-.card, .tvsec, .tvsec.nk, body .nk .nk-q { box-shadow: 0 5px 0 var(--ink), inset 0 0 0 2px rgba(255,255,255,.3) !important; }
+.card, body .nk .nk-q { box-shadow: 0 5px 0 var(--ink), inset 0 0 0 2px rgba(255,255,255,.3) !important; }
 .card:active { box-shadow: 0 1px 0 var(--ink), inset 0 0 0 2px rgba(255,255,255,.3) !important; }
 
 /* ---------- Kithba: keeps its Bahraini red, in sticker form ---------- */

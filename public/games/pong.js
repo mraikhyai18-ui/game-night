@@ -2,15 +2,22 @@
 GN.register('pong', (root, api) => {
   const C = { L: 1000, W: 560, BALL_R: 9, PAD_R: 34, ZONE: 300 };
   root.innerHTML = `
+    <style>
+      /* the shared screen: names and score big enough to read from the sofa, each beside the colour of their bat */
+      .pg-bat { display:none; flex:none; width:1em; height:1em; border-radius:50%; border:3px solid var(--ink); }
+      body.tv .pg-top { padding:1vh 2vw !important; gap:2vw !important; font-family:Fredoka, system-ui; background:var(--panel); } body.tv .pg-top b { font-size:clamp(34px, 7.4vh, 92px) !important; line-height:1; } body.tv .pg-top .nm { font-size:clamp(20px, 4vh, 50px) !important; color:#fff !important; font-weight:700; } body.tv .pg-top .to { font-size:clamp(13px, 2.2vh, 26px) !important; } body.tv .pg-bat { display:block; font-size:clamp(18px, 3.8vh, 46px); } body.tv .pg-top .dot { width:clamp(12px, 2vh, 24px) !important; height:clamp(12px, 2vh, 24px) !important; }
+      .pg-top .dot { flex:none; } @media (orientation:portrait) { body.tv .pg-top { gap:10px !important; padding:8px 12px !important; } body.tv .pg-top b { flex:none; font-size:min(7vh, 11vw) !important; min-width:0 !important; } body.tv .pg-top .nm { font-size:min(3.6vh, 4.8vw) !important; white-space:normal !important; line-height:1.05; } body.tv .pg-bat { font-size:min(3.4vh, 5vw); } body.tv .pg-top .to, body.tv .pg-top .dot { display:none; } }
+      body.tv #pmsg { font-size:clamp(34px, min(8vh, 11vw), 96px) !important; white-space:nowrap; font-family:Fredoka, system-ui; -webkit-text-stroke:.05em #08051a; paint-order:stroke; }
+    </style>
     <div style="position:absolute;inset:0;display:flex;flex-direction:column">
-      <div style="display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid var(--line)">
+      <div class="pg-top" style="display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid var(--line)">
         <div id="pL" style="flex:1;display:flex;align-items:center;gap:8px;min-width:0">
-          <span id="dL" style="width:8px;height:8px;border-radius:50%;background:var(--accent);visibility:hidden"></span>
-          <b id="sL" style="font-size:24px;min-width:1.3em;text-align:center">0</b><span id="nL" style="color:var(--muted);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span></div>
-        <div style="font-size:11px;color:var(--muted)">to 11</div>
+          <span id="dL" class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--accent);visibility:hidden"></span>
+          <b id="sL" style="font-size:24px;min-width:1.3em;text-align:center">0</b><i class="pg-bat" style="background:#ff5d73"></i><span id="nL" class="nm" style="color:var(--muted);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span></div>
+        <div class="to" style="font-size:11px;color:var(--muted)">to 11</div>
         <div id="pR" style="flex:1;display:flex;align-items:center;gap:8px;justify-content:flex-end;min-width:0">
-          <span id="nR" style="color:var(--muted);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><b id="sR" style="font-size:24px;min-width:1.3em;text-align:center">0</b>
-          <span id="dR" style="width:8px;height:8px;border-radius:50%;background:var(--accent);visibility:hidden"></span></div>
+          <span id="nR" class="nm" style="color:var(--muted);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><i class="pg-bat" style="background:#e8eef5"></i><b id="sR" style="font-size:24px;min-width:1.3em;text-align:center">0</b>
+          <span id="dR" class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--accent);visibility:hidden"></span></div>
       </div>
       <div id="pst" style="position:relative;flex:1;min-height:0;touch-action:none">
         <canvas id="pcv" style="position:absolute;inset:0;width:100%;height:100%;display:block;cursor:none"></canvas>
@@ -18,6 +25,10 @@ GN.register('pong', (root, api) => {
       </div>
     </div>`;
   const q = (id) => root.querySelector('#' + id);
+  const isScreen = () => document.body.classList.contains('tv'), waiting = () => !state || state.st === 'waiting';
+  const lobby = GN.screenLobby(api, { logo: 'TABLE TENNIS', tagline: 'Your phone is the bat. First to 11.', rerender: () => cover(isScreen() && waiting()),
+    theme: { ink: '#0b2a47', shadow: '#06233f', accent: '#d9480f', soft: '#c5e3fb', mute: '#456887', logo2: '#ffd23f', faint: '#7f9cb5', bg: 'linear-gradient(#1a629f, #0b2f55)' } });
+  const cover = lobby.cover(root);
   const cv = q('pcv'), ctx = cv.getContext('2d');
   let state = null, stateAt = 0, alive = true;
   const target = { x: 60, y: 280, has: false };
@@ -86,6 +97,7 @@ GN.register('pong', (root, api) => {
   }
 
   function hud() {
+    cover(isScreen() && waiting());
     const L = me(), R = 1 - L, s = side();
     q('nL').textContent = api.nameOfSeat(L) + (L === s ? ' (you)' : '');
     q('nR').textContent = api.nameOfSeat(R) + (R === s ? ' (you)' : '');
@@ -102,12 +114,12 @@ GN.register('pong', (root, api) => {
       overEl = document.createElement('div');
       overEl.className = 'g-over';
       const won = state.w === s;
-      overEl.innerHTML = `<div class="box"><h2>${s < 0 ? api.esc(api.nameOfSeat(state.w)) + ' wins' : won ? 'You win! 🏆' : 'You lose'}</h2>
-        <p>${state.sc[me()]} – ${state.sc[1 - me()]}</p>${s >= 0 ? '<button class="btn primary block" data-r>Rematch</button>' : ''}</div>`;
-      const b = overEl.querySelector('[data-r]'); if (b) b.onclick = () => api.send({ a: 'rematch' });
+      overEl.innerHTML = `<div class="box"><h2>${s < 0 ? `🏆 ${api.esc(api.nameOfSeat(state.w))} wins` : won ? 'You win! 🏆' : 'You lose'}</h2>
+        <p>${state.sc[me()]} – ${state.sc[1 - me()]}</p><div class="g-again"></div></div>`;
       root.querySelector('#pst').append(overEl);
-      api.sound(won ? 'win' : 'lose');
+      api.sound(won || s < 0 ? 'win' : 'lose');
     } else if (state.st !== 'over' && overEl) { overEl.remove(); overEl = null; }
+    if (overEl) { const g = overEl.querySelector('.g-again'), h = api.againHtml() + lobby.strip(); if (g.dataset.h !== h) { g.dataset.h = h; g.innerHTML = h; } }
   }
 
   function drawTable() {
@@ -153,10 +165,11 @@ GN.register('pong', (root, api) => {
     if (!state || state.st !== 'serve') return;
     const { dpr } = view, mine = state.srv === side();
     const text = mine ? `Your serve — tap${state.tm <= 3 ? ` (auto in ${state.tm})` : ''}` : `${api.nameOfSeat(state.srv)} to serve`;
-    ctx.font = `600 ${14 * dpr}px system-ui, sans-serif`; ctx.textAlign = 'center';
+    const px = isScreen() ? Math.max(16, Math.min(40, view.k / dpr * 46, cv.width / dpr / 17)) : 14;
+    ctx.font = `600 ${px * dpr}px Fredoka, system-ui, sans-serif`; ctx.textAlign = 'center';
     ctx.fillStyle = mine ? '#ffb46b' : 'rgba(232,238,245,0.75)';
     const [, a] = toScreen(0, 0), [, b] = toScreen(C.L, C.W);
-    ctx.fillText(text, cv.width / 2, Math.min(cv.height - 4 * dpr, Math.max(a, b) + 14 * dpr));
+    ctx.fillText(text, cv.width / 2, isScreen() ? (view.portrait ? Math.min(a, b) + Math.abs(a - b) * 0.58 : Math.max(a, b) - px * dpr) : Math.min(cv.height - 4 * dpr, Math.max(a, b) + 14 * dpr)); // (on a shared screen it's on the table, where there's room)
   }
   function drawFlash(now) {
     if (!flash) return;
@@ -206,6 +219,7 @@ GN.register('pong', (root, api) => {
       hud();
     },
     room() { hud(); resize(); },
-    destroy() { alive = false; ro.disconnect(); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); },
+    ownLobby: () => isScreen() && waiting(),
+    destroy() { alive = false; lobby.destroy(); ro.disconnect(); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); },
   };
 });

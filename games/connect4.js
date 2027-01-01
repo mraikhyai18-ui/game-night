@@ -38,15 +38,17 @@ class Connect4 {
 
   stuck() { return !isHere(this.room.seats[this.turn]); } // it's the turn of someone who's away
 
+  full() { return !!(this.room.seats[0] && this.room.seats[1]); }
   seatsChanged() {
-    const full = !!(this.room.seats[0] && this.room.seats[1]);
-    if (full && this.phase === 'waiting') this.reset('play');
+    const full = this.full();
+    if (full && this.phase === 'waiting' && !this.room.screen) this.reset('play'); // (a hosted room waits for Start)
     else if (!full && this.phase !== 'waiting') this.reset('waiting');
   }
 
   message(c, m) {
-    const s = c.seat;
-    if (s !== 0 && s !== 1) return;
+    const s = c.seat, host = c.id === this.room.host;
+    if (m.a === 'start') { if (host && this.phase === 'waiting' && this.full()) this.reset('play'); return; }
+    if (s !== 0 && s !== 1 && !(host && m.a === 'rematch')) return;
     if (m.a === 'drop') {
       if (this.phase !== 'play' || this.turn !== s) return;
       const col = m.col | 0;

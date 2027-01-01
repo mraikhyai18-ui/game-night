@@ -9,7 +9,7 @@
 #chatBtn { flex:none; position:relative; width:44px; height:34px; padding:0; display:grid; place-items:center; border:2px solid var(--ink); border-radius:12px; background:var(--panel-2); color:#fff; box-shadow:0 3px 0 var(--ink), var(--rim); cursor:pointer; }
 #chatBtn svg { width:21px; height:21px; display:block; fill:currentColor; } #chatBtn.on { background:#ffd23f; color:var(--dark); } #chatBtn.off { opacity:.55; }
 #chatBtn b { position:absolute; right:-8px; top:-8px; min-width:21px; height:21px; padding:0 4px; border-radius:11px; background:#ffd23f; border:2px solid var(--ink); color:var(--dark); font-size:12.5px; line-height:17px; font-weight:700; text-align:center; }
-#chatBtn b:empty, body.tv #chatBtn { display:none; }
+#chatBtn b:empty { display:none; }
 #chatBub { position:absolute; z-index:18; padding:8px 14px 9px; border:2.5px solid var(--ink); border-radius:17px; background:var(--who); color:var(--dark); box-shadow:0 4px 0 var(--ink); font:inherit; font-size:16px; font-weight:700; line-height:19px; text-align:start; cursor:pointer; animation:chatpop .22s cubic-bezier(.3,1.5,.5,1); }
 #chatBub span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #chatBub::after { content:''; position:absolute; left:var(--tail); bottom:-8.5px; width:11px; height:11px; background:var(--who); border:solid var(--ink); border-width:0 2.5px 2.5px 0; transform:rotate(45deg); }
@@ -38,7 +38,7 @@
 #chat form button { flex:none; width:54px; height:46px; padding:0; display:grid; place-items:center; border-width:2.5px; border-radius:15px; background:var(--accent); box-shadow:0 3px 0 var(--ink), var(--rim); } #chat form svg { width:22px; height:22px; fill:currentColor; }
 /* strangers can join: no typing, all the quick replies at hand instead */
 #chat.quick form { display:none; } #chat.quick .fast { display:grid; grid-template-columns:repeat(21, 1fr); gap:9px 0; padding:11px 9px max(13px, env(safe-area-inset-bottom)); } #chat.quick .fast button { margin:0 3.5px; padding:0; height:38px; border-radius:12px; grid-column:span 7; } #chat.quick .fast button.e { grid-column:span 3; font-size:21px; }
-#chat.shut { height:auto; } #chat.shut .fast, #chat.shut form, #chat.shut .sw { display:none; } #chat .on { margin-top:12px; min-height:44px; padding:0 18px; border-radius:14px; background:var(--accent); box-shadow:0 3px 0 var(--ink), var(--rim); }
+#chat.shut { height:auto; } #chat.shut .fast, #chat.shut form, #chat.shut .sw, #chat.read .fast, #chat.read form { display:none; } /* (read: a shared screen that hosts. It can read along and switch the chat off, but it has nobody to speak for) */ #chat .on { margin-top:12px; min-height:44px; padding:0 18px; border-radius:14px; background:var(--accent); box-shadow:0 3px 0 var(--ink), var(--rim); }
 /* with the keyboard up there's little room: what you're answering and what you type matter most */
 #chat.typing .fast { display:none; } #chat.tight .head { display:none; } #chat.typing form { padding-bottom:9px; }
 @media (orientation:landscape) { #chat { left:auto; width:min(440px, 60%); height:min(560px, 100%); border-left:2.5px solid var(--ink); border-radius:22px 0 0 0; } }
@@ -46,6 +46,7 @@
 #bar.chatting .t { min-width:42px; } /* the game's symbol stays whole, however long the name of who's away */
 @media (max-width:389px) { #bar.chatting #away { padding:3px 8px; } #bar.chatting #away span { display:none; } } /* no room for a name next to the chat button: 💤 alone still opens the list */
 @media (min-width:900px) and (min-height:560px) { #chatBub { font-size:20px; line-height:24px; } }
+@media (min-width:1600px) and (min-height:850px) { body.tv #chat { zoom:1.4; } }
 body.tv #chatBub { font-size:clamp(24px, 3.8vh, 56px); line-height:1.2; padding:.8vh 1.4vw 1vh; border-radius:2.4vh; cursor:default; }
 @media (prefers-reduced-motion:reduce) { #chatBub, #chat, #chat .turn { animation:none; } }`;
   const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.5l15 15M19.5 4.5l-15 15"/></svg>';
@@ -84,7 +85,7 @@ body.tv #chatBub { font-size:clamp(24px, 3.8vh, 56px); line-height:1.2; padding:
       count();
     }
     function count() {
-      const n = list.filter((m) => m.n > read && m.id !== api.me).length;
+      const n = isTV() ? 0 : list.filter((m) => m.n > read && m.id !== api.me).length;
       btn.querySelector('b').textContent = n ? (n > 9 ? '9+' : n) : '';
       btn.setAttribute('aria-label', n ? `Chat, ${n} new` : 'Chat');
     }
@@ -146,7 +147,7 @@ body.tv #chatBub { font-size:clamp(24px, 3.8vh, 56px); line-height:1.2; padding:
       listEl.innerHTML = list.map((m, i) => {
         const me = m.id === api.me, again = i > 0 && list[i - 1].id === m.id, c = colourOf(m.id);
         return `<div class="m${me ? ' me' : ''}${again ? ' again' : ''}${onlyEmoji(m.text) ? ' big' : ''}" style="--who:${c};--name:${light(c)}">${me || again ? '' : `<b dir="auto">${esc(m.name)}</b>`}<span dir="auto">${esc(m.text)}</span></div>`;
-      }).join('') || `<p class="none">No messages yet.<br>Everyone in this game sees what you send, and it's all gone when the game closes.</p>`;
+      }).join('') || `<p class="none">No messages yet.${isTV() ? '' : '<br>Everyone in this game sees what you send, and it\'s all gone when the game closes.'}</p>`;
       if (mine || atEnd) listEl.scrollTop = listEl.scrollHeight;
     }
     function drawFast() { // one row, mixing emoji and phrases; where nobody can type, everything at once
@@ -157,7 +158,7 @@ body.tv #chatBub { font-size:clamp(24px, 3.8vh, 56px); line-height:1.2; padding:
     }
     function draw() {
       if (!info) return;
-      el.classList.toggle('quick', !info.typing); el.classList.toggle('shut', !info.on);
+      el.classList.toggle('quick', !info.typing); el.classList.toggle('shut', !info.on); el.classList.toggle('read', isTV());
       btn.classList.toggle('on', open); btn.classList.toggle('off', !info.on);
       sw.style.display = api.isHost && info.on ? '' : 'none';
       if (!sw.classList.contains('sure')) sw.textContent = 'Turn off';
@@ -169,7 +170,7 @@ body.tv #chatBub { font-size:clamp(24px, 3.8vh, 56px); line-height:1.2; padding:
       el.classList.remove('hidden'); $('chatBack').classList.remove('hidden');
       listEl.scrollTop = listEl.scrollHeight;
       markRead(); keyboard();
-      if (matchMedia('(pointer: fine)').matches && info.on && info.typing) input.focus(); // with a mouse there's no keyboard to cover the game
+      if (matchMedia('(pointer: fine)').matches && info.on && info.typing && !isTV()) input.focus(); // with a mouse there's no keyboard to cover the game
     }
     function hide() {
       if (!open) return;
@@ -197,7 +198,7 @@ body.tv #chatBub { font-size:clamp(24px, 3.8vh, 56px); line-height:1.2; padding:
     // ---------- taps ----------
     const say = (o) => { shell.send({ t: 'say', ...o }); api.sound('tap'); };
     btn.onclick = () => (open ? hide() : show());
-    bub.onclick = () => { if (!isTV()) show(); };
+    bub.onclick = () => { if (!btn.classList.contains('hidden')) show(); };
     $('chatBack').onclick = hide; turn.onclick = hide; q('.x').onclick = hide;
     fast.onclick = (e) => { const t = e.target.closest('[data-q]'); if (t) say({ q: Number(t.dataset.q) }); };
     form.onsubmit = (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; sent = text; input.value = ''; say({ text }); };
@@ -219,13 +220,14 @@ body.tv #chatBub { font-size:clamp(24px, 3.8vh, 56px); line-height:1.2; padding:
       room(r) { // every news about the room: who's host, whether the chat is on
         const was = info;
         info = r.chat || null;
-        const mine = !!info && !isTV() && (info.on || api.isHost);
+        const mine = !!info && !!((info.on && !isTV()) || api.isHost); // (a shared screen only if it's in charge)
         btn.classList.toggle('hidden', !mine); bar.classList.toggle('chatting', mine);
         if (was && info && was.on && !info.on) { pop(); if (!api.isHost) api.toast('The host switched the chat off'); }
         if (!mine) hide();
         if (open) { draw(); drawFast(); drawList(); }
         place();
       },
+      open: show,
       follow() { if (open) turn.style.display = game('myTurn') ? '' : 'none'; place(); }, // the game has moved on
       gone() { hide(); pop(); unsure(); info = null; list = []; code = ''; sent = null; input.value = ''; colours.clear(); btn.classList.add('hidden'); bar.classList.remove('chatting'); },
     };

@@ -87,16 +87,19 @@ class Cornhole {
 
   stuck() { return this.phase === 'aim' && !isHere(this.room.seats[this.turn]); } // it's the turn of someone who's away
 
+  full() { return !!(this.room.seats[0] && this.room.seats[1]); }
+  begin() { this.len = this.pickLength(); this.phase = 'aim'; }
   seatsChanged() {
-    const full = !!(this.room.seats[0] && this.room.seats[1]);
-    if (full && this.phase === 'waiting') { this.len = this.pickLength(); this.phase = 'aim'; }
+    const full = this.full();
+    if (full && this.phase === 'waiting' && !this.room.screen) this.begin(); // (a hosted room waits for Start)
     else if (!full && this.phase !== 'waiting') this.reset('waiting');
     this.dirty = true;
   }
 
   message(c, m) {
-    const s = c.seat;
-    if (s !== 0 && s !== 1) return;
+    const s = c.seat, host = c.id === this.room.host;
+    if (m.a === 'start') { if (host && this.phase === 'waiting' && this.full()) this.begin(); return; }
+    if (s !== 0 && s !== 1 && !(host && m.a === 'rematch')) return;
     if (m.a === 'throw') {
       if (this.phase !== 'aim' || this.turn !== s) return;
       const p = Number(m.p), aim = Number(m.aim);

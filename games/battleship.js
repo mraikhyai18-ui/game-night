@@ -70,17 +70,19 @@ class Battleship {
     return on.length === 1 && !isHere(this.room.seats[on[0]]);
   }
 
+  full() { return !!(this.room.seats[0] && this.room.seats[1]); }
   seatsChanged() {
-    const full = !!(this.room.seats[0] && this.room.seats[1]);
-    if (full && this.phase === 'waiting') this.reset('placing');
+    const full = this.full();
+    if (full && this.phase === 'waiting' && !this.room.screen) this.reset('placing'); // (a hosted room waits for Start)
     else if (!full && this.phase !== 'waiting') this.reset('waiting');
   }
 
   message(c, m) {
-    const s = c.seat;
-    if (s !== 0 && s !== 1) return;
+    const s = c.seat, host = c.id === this.room.host;
+    if (m.a === 'start') { if (host && this.phase === 'waiting' && this.full()) this.reset('placing'); return; }
+    if (s !== 0 && s !== 1 && !(host && m.a === 'rematch')) return;
     const me = this.p[s];
-    const placing = this.phase === 'placing' && !me.ready;
+    const placing = this.phase === 'placing' && !!me && !me.ready;
     switch (m.a) {
       case 'random':
         if (placing) me.ships = randomFleet(this.rng);
@@ -145,6 +147,8 @@ class Battleship {
         left: opp.ships.filter((sh) => !isSunk(sh, opp.shots)).length,
       },
       myLeft: (mine || watch).ships.filter((sh) => !isSunk(sh, (mine || watch).shots)).length,
+      // the shared screen shows both seas side by side: what's been hit and sunk, never where a ship still is
+      ...(c && c.watchOnly ? { seas: this.p.map((p) => ({ shots: p.shots, left: p.ships.filter((sh) => !isSunk(sh, p.shots)).length, ships: p.ships.map((sh, i) => ({ ...sh, i, sunk: isSunk(sh, p.shots) })).filter((sh) => reveal || sh.sunk) })) } : {}),
     };
   }
 }

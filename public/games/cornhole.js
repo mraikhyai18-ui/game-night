@@ -41,6 +41,10 @@ GN.register('cornhole', (root, api) => {
       .ch-tally h3 { margin:0 0 8px; font-size:20px; }
       .ch-tally .row { display:flex; justify-content:space-between; gap:16px; font-size:14px; padding:3px 0; }
       .ch-load { position:absolute; inset:0; display:grid; place-items:center; color:#fff; font-weight:700; text-shadow:0 1px 4px #000; }
+      /* the shared screen: everything big enough to read from the sofa */
+      body.tv .ch-hud { gap:2vw; padding:1vh 2vw; } body.tv .ch-pl { gap:1.4vw; } body.tv .ch-pl b { font-size:clamp(34px, 7.4vh, 92px); line-height:1; } body.tv .ch-nm { font-size:clamp(18px, 3.6vh, 46px); line-height:1.15; color:#fff; font-weight:700; } body.tv .ch-bags { gap:.6vh; margin-top:.5vh; } body.tv .ch-bags i { width:clamp(12px, 2.2vh, 28px); height:clamp(12px, 2.2vh, 28px); border-radius:.5vh; } body.tv .ch-mid { font-size:clamp(13px, 2.3vh, 28px); } body.tv .ch-pl.turn .ch-nm { color:#ffd23f; }
+      body.tv .ch-status { top:2vh; font-size:clamp(20px, 4.4vh, 54px); line-height:1.2; } body.tv .ch-status small { font-size:.6em; } body.tv .ch-call { font-size:clamp(34px, 9vh, 110px); top:30%; } body.tv .ch-call small { font-size:.4em; } body.tv .ch-cam { display:none !important; }
+      body.tv .ch-tally { padding:3vh 3vw; min-width:min(86vw, 62vh); } body.tv .ch-tally h3 { font-size:clamp(24px, 5.4vh, 66px); margin-bottom:1.6vh; } body.tv .ch-tally .row { font-size:clamp(16px, 3.1vh, 38px); padding:.6vh 0; gap:2.4vw; }
     </style>
     <div class="ch">
       <div class="ch-hud">
@@ -64,6 +68,10 @@ GN.register('cornhole', (root, api) => {
       </div>
     </div>`;
   const q = (id) => root.querySelector('#' + id);
+  const isScreen = () => document.body.classList.contains('tv'), waiting = () => !v || v.phase === 'waiting';
+  const lobby = GN.screenLobby(api, { logo: 'CORNHOLE', tagline: 'Hole: 3 points. Board: 1. Only the difference counts.', rerender: () => render(),
+    theme: { ink: '#1d3a12', shadow: '#12260b', accent: '#c92a2a', soft: '#d9f0c4', mute: '#55703f', logo2: '#ffd23f', faint: '#86a06f', bg: 'linear-gradient(#3b7a2c, #1b4214)' } });
+  const cover = lobby.cover(root);
   const stage = q('chStage'), cv3 = q('ch3d'), ui = q('chUi'), uctx = ui.getContext('2d');
   let v = null, alive = true, T = null, dims = null;
   // throw height 0 (flat, skids) .. 1 (high, drops and sticks); remembered on this phone
@@ -322,7 +330,7 @@ GN.register('cornhole', (root, api) => {
       return blendCam(CAMS.thrower, CAMS.board, k * k * (3 - 2 * k));
     }
     if (v && (v.phase === 'flying' || v.phase === 'tally' || v.phase === 'throwing' && anim)) return blendCam(CAMS.thrower, CAMS.board, 1);
-    return zoomBoard ? blendCam(CAMS.thrower, CAMS.board, 1) : blendCam(CAMS.thrower, CAMS.board, 0);
+    return zoomBoard || isScreen() ? blendCam(CAMS.thrower, CAMS.board, 1) : blendCam(CAMS.thrower, CAMS.board, 0); // (between throws a shared screen shows what's on the board)
   }
   function blendCam(a, b, k) {
     const asp = Math.max(0.3, ui.clientWidth / Math.max(1, ui.clientHeight));
@@ -346,6 +354,7 @@ GN.register('cornhole', (root, api) => {
     for (const b of prevBags) { const e = bagMesh(b.id, b.by); setPts(e, b.p); }
     const f0 = L.frames[0].find((x) => x[0] === L.id);
     const e = bagMesh(L.id, L.by); setPts(e, f0.slice(1));
+    if (isScreen()) { const c = blendCam(CAMS.thrower, CAMS.board, 0); camState.pos = c.pos; camState.look = c.look; camState.fov = c.fov; } // cut to the thrower's end, then follow the bag
     api.sound('tap');
   }
   function stepReplay(now) {
@@ -416,7 +425,7 @@ GN.register('cornhole', (root, api) => {
   function drawUi(now) {
     const W = ui.width, H = ui.height, dpr = W / Math.max(1, stage.clientWidth);
     uctx.clearRect(0, 0, W, H);
-    if (!v || v.phase !== 'aim' || (anim && !anim.done)) return;
+    if (!v || v.phase !== 'aim' || (anim && !anim.done) || isScreen()) return;
     const mine = myTurn();
     const s = Math.min(W, H) * 0.1;
     const [hx0, hy0] = handHome();
@@ -575,6 +584,7 @@ GN.register('cornhole', (root, api) => {
 
   // ---------- HUD / overlays ----------
   function render() {
+    cover(isScreen() && waiting());
     if (!v) return;
     const me = api.seat;
     const nm = (s) => api.esc(api.nameOfSeat(s)) + (s === me ? ' (you)' : '');
@@ -615,17 +625,15 @@ GN.register('cornhole', (root, api) => {
       const won = v.winner === me;
       overEl = document.createElement('div');
       overEl.className = 'g-over';
-      overEl.innerHTML = `<div class="box"><h2>${me < 0 ? api.esc(api.nameOfSeat(v.winner)) + ' wins' : won ? 'You win! 🏆' : 'You lose'}</h2>
+      overEl.innerHTML = `<div class="box"><h2>${me < 0 ? `🏆 ${api.esc(api.nameOfSeat(v.winner))} wins` : won ? 'You win! 🏆' : 'You lose'}</h2>
         <p>${v.score[0]} – ${v.score[1]} after ${v.inning} round${v.inning === 1 ? '' : 's'}</p>
-        <div data-chset></div>
-        ${me >= 0 ? '<button class="btn primary block" data-r>Rematch</button>' : ''}</div>`;
-      const b = overEl.querySelector('[data-r]'); if (b) b.onclick = () => api.send({ a: 'rematch' });
+        <div data-chset></div><div class="g-again"></div></div>`;
       stage.append(overEl);
-      api.sound(won ? 'win' : 'lose');
+      api.sound(won || me < 0 ? 'win' : 'lose');
     } else if (v.phase !== 'over' && overEl) { overEl.remove(); overEl = null; }
     // the host can change the game length for the rematch
     const slot = overEl && overEl.querySelector('[data-chset]');
-    if (slot) { const h = api.settingsHtml('over'); if (slot.dataset.h !== h) { slot.dataset.h = h; slot.innerHTML = h; } }
+    for (const [el, h] of [[slot, api.settingsHtml()], [overEl && overEl.querySelector('.g-again'), api.againHtml() + lobby.strip()]]) if (el && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
   }
 
   // test hook (read-only)
@@ -645,6 +653,7 @@ GN.register('cornhole', (root, api) => {
       render();
     },
     room() { resize(); render(); },
-    destroy() { alive = false; ro.disconnect(); if (renderer) renderer.dispose(); },
+    ownLobby: () => isScreen() && waiting(),
+    destroy() { alive = false; lobby.destroy(); ro.disconnect(); if (renderer) renderer.dispose(); },
   };
 });

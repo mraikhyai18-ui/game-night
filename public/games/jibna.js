@@ -102,7 +102,12 @@ GN.register('jibna', (root, api) => {
       .jb-all { position:absolute; inset:0; display:none; grid-template-columns:1fr 1fr minmax(300px, 23vw); grid-template-rows:1fr 1fr; gap:1.6vh 1.4vw; padding:1.8vh 1.4vw; font-family:Fredoka, system-ui, sans-serif; background:radial-gradient(rgba(255,255,255,.06) 1.6px, transparent 1.7px) 0 0 / 22px 22px, linear-gradient(#3a2a63, #251a47); } .jb-cell { min-width:0; min-height:0; display:flex; flex-direction:column; align-items:center; gap:.8vh; }
       .jb-cell .hd { flex:none; display:flex; align-items:center; gap:.7vw; align-self:stretch; justify-content:center; height:5.4vh; font-weight:700; font-size:3vh; } .jb-cell .hd > svg { width:4.8vh; height:4.8vh; } .jb-cell .who { display:flex; align-items:center; gap:.5vw; padding:.3vh 1vw .3vh .4vw; border-radius:99px; background:var(--who); color:var(--dark); border:3px solid var(--ink); font-size:2.5vh; animation:jbwho .7s cubic-bezier(.3,1.3,.5,1); } @keyframes jbwho { from { transform:translateX(-7vw) scale(.7); opacity:0; } } .jb-cell .who svg { width:3.6vh; height:3.6vh; } .jb-cell .gd { display:flex; align-items:center; gap:.3vw; font-size:2.2vh; color:#d9cff5; } .jb-cell .gd svg { width:3vh; height:3vh; } .jb-cell .gd i { width:3.4vh; height:3.4vh; border-radius:50%; border:2px dashed rgba(255,255,255,.4); display:grid; place-items:center; font-size:1.9vh; font-weight:700; } .jb-cell .gd i.on { border:2.5px solid var(--ink); background:var(--who); color:var(--dark); }
       .jb-board { grid-column:3; grid-row:1 / 3; display:flex; flex-direction:column; gap:1.5vh; justify-content:center; } .jb-board h2 { margin:0; font-size:3.6vh; text-align:center; } .jb-board .pl { display:flex; align-items:center; gap:.8vw; padding:1.2vh 1vw; border-radius:2.2vh; border:3px solid var(--ink); background:var(--panel); box-shadow:0 5px 0 var(--ink), var(--rim); } .jb-board .pl .jb-dot { width:5.6vh; height:5.6vh; font-size:2.9vh; border-width:3px; } .jb-board .pl .tx { flex:1; min-width:0; line-height:1.15; } .jb-board .pl .nm { display:block; font-weight:700; font-size:2.9vh; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .jb-board .pl small { font-size:2vh; color:#d9cff5; } .jb-board .pl > b { font-size:4.6vh; font-weight:700; } .jb-board .pl.fin { box-shadow:0 0 0 4px #12e29a, 0 5px 0 4px var(--ink); } .jb-board p { margin:0; text-align:center; font-size:2.3vh; line-height:1.3; color:#d9cff5; }
-      body.tv .jb.ended > .jb-end { max-width:min(1500px, 88vw); } body.tv .jb.ended .jb-tot { font-size:2.9vh; } body.tv .jb.ended .jb-tot td { padding:.95vh 1vw; } body.tv .jb.ended .jb-tot th { font-size:2.5vh; padding:1.2vh 1vw; } body.tv .jb.ended .jb-tot td:first-child svg { width:3.8vh; height:3.8vh; margin-right:1vw; } body.tv .jb.ended .jb-tot tr.sum td { font-size:4.4vh; } body.tv .jb.ended .jb-end h3 { font-size:6vh; } body.tv .jb.ended .jb-end p { font-size:2.8vh; margin-bottom:2vh; } body.tv .jb.ended .jb-tot .jb-dot { width:5vh; height:5vh; font-size:2.6vh; }
+      .jb-cell .hd { min-width:0; white-space:nowrap; } .jb-cell .who { min-width:0; } .jb-cell .who b { min-width:0; overflow:hidden; text-overflow:ellipsis; font-weight:inherit; } .jb-cell .who svg, .jb-cell .gd { flex:none; }
+      /* (a tablet or phone held upright as the shared screen: two by two, and the players underneath) */
+      .jb-all.tall { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); grid-template-rows:auto auto auto; align-content:space-evenly; gap:1vh 2.4vw; padding:1vh 2.4vw; } .jb-all.tall .jb-cell .hd { height:auto; flex-wrap:wrap; gap:.4vh 1.4vw; font-size:min(2.8vh, 4.3vw); } .jb-all.tall .hd > svg { width:min(4vh, 6.4vw); height:min(4vh, 6.4vw); } .jb-all.tall .gd { font-size:min(2vh, 3.4vw); } .jb-all.tall .gd svg { width:min(2.8vh, 4.8vw); height:min(2.8vh, 4.8vw); } .jb-all.tall .gd i { width:min(3vh, 5vw); height:min(3vh, 5vw); font-size:min(1.7vh, 3vw); } .jb-all.tall .who { font-size:min(2.1vh, 3.6vw); max-width:96%; padding-right:2.4vw; border-width:2px; } .jb-all.tall .who svg { width:min(3vh, 5vw); height:min(3vh, 5vw); }
+      .jb-all.tall .jb-board { grid-column:1 / 3; grid-row:3; display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:.9vh 2vw; } .jb-all.tall .jb-board > h2, .jb-all.tall .jb-board > p, .jb-all.tall .jb-board > .btn { grid-column:1 / 3; } .jb-all.tall .jb-board h2 { font-size:min(3vh, 5.2vw); } .jb-all.tall .jb-board .pl { gap:1.6vw; padding:.6vh 2vw; border-radius:1.6vh; } .jb-all.tall .jb-board .jb-dot { width:min(4.6vh, 7.6vw); height:min(4.6vh, 7.6vw); font-size:min(2.4vh, 4vw); } .jb-all.tall .jb-board .nm { font-size:min(2.5vh, 4vw); } .jb-all.tall .jb-board small { display:block; font-size:min(1.8vh, 2.9vw); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .jb-all.tall .jb-board .pl > b { font-size:min(3.8vh, 6.4vw); } .jb-all.tall .jb-board p { font-size:min(2vh, 3.5vw); }
+      body.tv .jb.ended > .jb-end { width:100%; max-width:min(1500px, 92vw); margin:auto; } body.tv .jb.ended .jb-tot { font-size:2.9vh; } body.tv .jb.ended .jb-tot td { padding:.95vh 1vw; } body.tv .jb.ended .jb-tot th { font-size:2.5vh; padding:1.2vh 1vw; } body.tv .jb.ended .jb-tot td:first-child svg { width:3.8vh; height:3.8vh; margin-right:1vw; } body.tv .jb.ended .jb-tot tr.sum td { font-size:4.4vh; } body.tv .jb.ended .jb-end h3 { font-size:min(6vh, 6.4vw); } body.tv .jb.ended .jb-end p { font-size:2.8vh; margin-bottom:2vh; } body.tv .jb.ended .jb-tot .jb-dot { width:5vh; height:5vh; font-size:2.6vh; }
+      @media (orientation:portrait) and (max-width:600px) { .jb-all.tall .dy { display:none; } }
       body.tv .jb-s { cursor:default; } body.tv .jb-s .ag { font-size:calc(var(--u) * 12.500); }
       @media (prefers-reduced-motion: reduce) { .jb *, .jb-all * { animation-duration:.01s !important; animation-iteration-count:1 !important; } }
     </style>
@@ -327,24 +332,24 @@ GN.register('jibna', (root, api) => {
   function endHtml() {
     const w = v.winners, won = w.includes(v.seat), first = at(w[0]), second = v.ranking.map(at).find((p) => !w.includes(p.seat));
     const by = second && w.length === 1 ? first.score.total - second.score.total : 0;
-    return `<h3>${w.length > 1 ? `${list(w)} share it!`.replace(/^you/, 'You') : won ? '🏆 You win!' : `🏆 ${esc(plain(first.name))} wins!`}</h3><p>${by > 0 ? `${first.score.total} points, ${by} ahead of ${nameOf(second.seat)}.` : second && w.length === 1 ? 'Level on points, but with more cheese made.' : `${first.score.total} points.`}</p>${totalsHtml()}
-      ${isScreen() ? lobby.strip() : api.isHost ? `<div class="go">${btn('lobby', 'Players & length', 'ghost')}${btn('start', 'Play again', 'primary')}</div>` : `<p style="margin-top:9px">Waiting for ${esc(api.nameOf(api.room && api.room.host))} to start another…</p>`}`;
+    return `<h3>${w.length > 1 ? `${list(w)} share it!`.replace(/^you/, 'You') : won ? '🏆 You win!' : `🏆 ${esc(plain(first.name))} wins!`}</h3><p>${by > 0 ? `${pts(first.score.total)}, ${by} ahead of ${nameOf(second.seat)}.` : second && w.length === 1 ? 'Level on points, but with more cheese made.' : `${pts(first.score.total)}.`}</p>${totalsHtml()}
+      ${api.isHost ? `<div class="go">${btn('lobby', 'Players & length', 'ghost')}${btn('start', 'Play again', 'primary')}</div>` : isScreen() ? '' : `<p style="margin-top:9px">Waiting for ${esc(api.hostName)} to start another…</p>`}${lobby.strip()}`;
   }
 
   // the TV: all four places at once, and who's at each
   function drawTv() {
     const cell = (x) => {
       const here = v.players.filter((p) => PLACES[p.at] === x && playing()), good = board.gives[x];
-      return `<div class="jb-cell"><div class="hd">${pic('p-' + x)}${NAME[x]}<span class="gd">${pic(good)}${[1, 2, 3].map((n) => { const s = v.spots[x][n]; return `<i class="${s ? 'on' : ''}" style="${s ? `--who:${at(s.seat).color}` : ''}">${n}</i>`; }).join('')}</span>${here.map((p) => `<span class="who" data-turn="${v.turn}" style="--who:${p.color}">${pic('helper')}${esc(plain(p.name))}${p.fin ? ' ✓' : ''}</span>`).join('')}</div><div class="jb-b jb-${x}">${placeHtml(x, false)}</div></div>`;
+      return `<div class="jb-cell"><div class="hd">${pic('p-' + x)}${NAME[x]}<span class="gd">${pic(good)}${[1, 2, 3].map((n) => { const s = v.spots[x][n]; return `<i class="${s ? 'on' : ''}" style="${s ? `--who:${at(s.seat).color}` : ''}">${n}</i>`; }).join('')}</span>${here.map((p) => `<span class="who" data-turn="${v.turn}" style="--who:${p.color}">${pic('helper')}<b>${esc(plain(p.name))}</b>${p.fin ? ' ✓' : ''}</span>`).join('')}</div><div class="jb-b jb-${x}">${placeHtml(x, false)}</div></div>`;
     };
     const ps = [...v.players].sort((a, b) => b.score.total - a.score.total), left = Math.min(...v.players.map((p) => p.left)), not = v.players.filter((p) => !p.fin);
-    put('all', q('jbAll'), `${cell('souq')}${cell('cafe')}<div class="jb-board"><h2>Turn ${v.turn + 1}</h2>${ps.map((p) => `<div class="pl ${p.fin && playing() ? 'fin' : ''}">${dot(p)}<span class="tx"><span class="nm" ${api.napSeat(p.seat)}>${esc(plain(p.name))}</span><small>${p.dairy} · ${p.left} to make</small></span><b>${p.score.total}</b></div>`).join('')}<p>${v.ending ? 'Last turn!' : left < 4 ? `The game ends once somebody has made all their cheese: ${left} to go.` : not.length && not.length < v.players.length ? `Waiting for ${list(not.map((p) => p.seat))}. Then the table turns.` : 'Everybody plays at once, on their phones.'}</p></div>${cell('towns')}${cell('kashta')}`);
+    put('all', q('jbAll'), `${cell('souq')}${cell('cafe')}<div class="jb-board"><h2>Turn ${v.turn + 1}</h2>${ps.map((p) => `<div class="pl ${p.fin && playing() ? 'fin' : ''}">${dot(p)}<span class="tx"><span class="nm" ${api.napSeat(p.seat)}>${esc(plain(p.name))}</span><small><span class="dy">${p.dairy} · </span>${p.left} to make</small></span><b>${p.score.total}</b></div>`).join('')}<p>${v.ending ? 'Last turn!' : left < 4 ? `The game ends once somebody has made all their cheese: ${left} to go.` : not.length && not.length < v.players.length ? `Waiting for ${list(not.map((p) => p.seat))}. Then the table turns.` : 'Everybody plays at once, on their phones.'}</p>${v.idle && api.isHost ? btn('go', 'Go on without them') : ''}</div>${cell('towns')}${cell('kashta')}`);
   }
 
   function render(turned) {
     const tv = q('jbTv'), onTvLobby = isScreen() && (!v || v.phase === 'lobby');
     tv.style.display = onTvLobby ? '' : 'none';
-    if (onTvLobby) { q('jbAll').style.display = 'none'; tv.innerHTML = lobby.html(); lobby.mark(tv, true); return; }
+    if (onTvLobby) { q('jbAll').style.display = 'none'; lobby.draw(tv); return; }
     lobby.mark(tv, false);
     if (!v || !v.players || !board) return;
     const ended = v.phase === 'over', big = isScreen() && !ended;
@@ -352,7 +357,7 @@ GN.register('jibna', (root, api) => {
     for (const id of ['jbPls', 'jbTabs', 'jbLine', 'jbMid', 'jbFetch', 'jbMine', 'jbSay']) q(id).style.display = ended || (!me() && ['jbFetch', 'jbMine'].includes(id)) ? 'none' : '';
     q('jbEnd').style.display = ended ? '' : 'none';
     if (big) { drawTv(); fit(); return; }
-    if (ended) { put('end', q('jbEnd'), endHtml()); fit(); return; }
+    if (ended) { put('end', q('jbEnd'), endHtml()); fit(); lobby.fit(q('jbEnd'), 'end', 1); return; }
     drawTop(); drawBoard(turned); drawFetch(); drawMine();
     const [title, sub, buttons] = status();
     put('say', q('jbSay'), `<div class="tx"><b>${title}</b><p>${sub}</p></div>${buttons}`);
@@ -364,9 +369,11 @@ GN.register('jibna', (root, api) => {
   function fit() {
     if (!v || !v.players) return;
     if (isScreen()) {
-      const c = q('jbAll').querySelector('.jb-cell'); if (!c) return;
-      const u = Math.min(c.clientWidth / 374, (c.clientHeight - c.firstElementChild.offsetHeight - 8) / 300);
-      if (u > 0) q('jbAll').style.setProperty('--u', `${u.toFixed(3)}px`);
+      const all = q('jbAll'), cells = [...all.querySelectorAll('.jb-cell')], c = cells[0]; if (!c || !all.clientHeight) return;
+      const tall = all.clientHeight > all.clientWidth; all.classList.toggle('tall', tall);
+      const css = getComputedStyle(all), head = Math.max(...cells.map((x) => x.firstElementChild.offsetHeight)) + 8;
+      const u = Math.min(c.clientWidth / 374, ((tall ? (all.clientHeight - 2 * parseFloat(css.paddingTop) - 2 * parseFloat(css.rowGap) - all.querySelector('.jb-board').offsetHeight) / 2 : c.clientHeight) - head) / 300);
+      if (u > 0) all.style.setProperty('--u', `${u.toFixed(3)}px`);
       return;
     }
     const W = jb.clientWidth, H = jb.clientHeight;
