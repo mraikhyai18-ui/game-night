@@ -1,6 +1,6 @@
 {
   "name": "lan-game-night",
-  "version": "3.22.0",
+  "version": "3.22.1",
   "description": "Phone-friendly party and board games over the local network: Table Tennis, Battleship, 3D Cornhole, Connect Four, Quick Draw, Kithba (Bahraini Fibbage-style trivia), Nukta (Quiplash-style), Khamsa (playing cards, chips and five in a row), Shilla (one crew of pearl divers), Jibna (cheesemaking on a turning table).",
   "main": "server.js",
   "scripts": {

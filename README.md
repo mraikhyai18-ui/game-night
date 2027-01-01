@@ -177,7 +177,7 @@ Saved in `data/nukta-prompts.json`.
 
 ## Khamsa
 
-**Khamsa** (خمسة, "five") is an original card-and-board game for 2–12 people, solo or in teams, played with real playing cards. Tap a card and its two squares light up green; tap one to put your chip there. You get a new card automatically.
+**Khamsa** (خمسة, "five") is an original card-and-board game for 2–12 people, solo or in teams, played with real playing cards. Tap a card and its two squares light up green; tap one to put your chip there. You get a new card automatically, with a gold ring round it until you pick a card on your next turn.
 
 - **Win:** get five of your team's chips in a row, in any direction. Two teams race to **2 rows**, three teams to **1**. The host can change both in the lobby.
 - **The cards:** two standard decks. Every card except the Jacks is on the board twice, well apart. The board runs **in order** (hearts, spades, diamonds, clubs, A to K, then the same again below), so cards are easy to find. The host can switch to **Shuffled** for a new board every game.

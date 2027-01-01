@@ -99,8 +99,11 @@ GN.register('khamsa', (root, api) => {
       .km-card.dead { background:#9b98ab; --tink:#4a4658; }
       .km-card.dead::after { content:''; position:absolute; left:6%; right:6%; top:48%; height:4px; border-radius:2px; background:#ff2d46; transform:rotate(-32deg); }
       .km-card.fresh { animation:kmdeal .4s cubic-bezier(.3,1.4,.5,1); }
+      /* the card you got for the one you played: a gold ring, until you pick a card on your next turn */
+      .km-card.new { z-index:1; box-shadow:0 0 0 3.5px #ffcf1f, 0 0 6px 4px rgba(255,207,31,.45); } .km-card.fresh.new { animation:kmdeal .4s cubic-bezier(.3,1.4,.5,1), kmnew .5s .4s ease-in-out 8 alternate; }
+      @keyframes kmnew { to { box-shadow:0 0 0 5px #ffcf1f, 0 0 9px 6px rgba(255,207,31,.6); } }
       @keyframes kmdeal { from { transform:translateY(-18px) rotate(-7deg) scale(.75); opacity:0; } }
-      .km-hand.wait .km-card:not(.on) { opacity:.88; }
+      .km-hand.wait .km-card:not(.on, .new) { opacity:.88; }
 
       .km-end { padding:10px 12px max(14px, env(safe-area-inset-bottom)); text-align:center; }
       .km-end h3 { margin:0; font-size:25px; font-weight:700; line-height:1.15; } .km-end p { margin:3px 0 11px; color:var(--muted); font-size:14px; line-height:1.3; }
@@ -191,6 +194,7 @@ GN.register('khamsa', (root, api) => {
 
   let v = null;
   let sel = -1, aim = -1;     // the picked card (its place in the hand) and the square waiting for a second tap
+  let noticed = true;         // the newest card in the hand has been seen: no ring round it any more
   let busy = 0;               // a move is on its way to the host: ignore taps until it answers
   let cells = [], boardKey = '', shown = [];
   let help = null, popup = null, popTimer = 0;
@@ -223,8 +227,10 @@ GN.register('khamsa', (root, api) => {
     api.send(o);
   }
   function play(card, cell) { send({ a: 'play', card, cell }); }
+  const ringed = () => (playing() && v.hand && !noticed ? v.fresh : -1); // which card has the ring
+  function notice(i) { if (myTurn() || i === v.fresh) noticed = true; }
   function pick(i) {
-    api.sound('tap');
+    api.sound('tap'); notice(i);
     sel = sel === i ? -1 : i;
     aim = -1;
     render();
@@ -248,7 +254,7 @@ GN.register('khamsa', (root, api) => {
         aim = c; api.sound('tap'); render(); return;
       }
       // tapping a square you hold the card for picks that card up, and waits for a second tap
-      if (held >= 0) { sel = held; aim = myTurn() ? c : -1; api.sound('tap'); render(); return; }
+      if (held >= 0) { notice(held); sel = held; aim = myTurn() ? c : -1; api.sound('tap'); render(); return; }
     }
     const on = v.chips[c] >= 0 ? `${v.teams[v.chips[c]].name}'s chip${inRow(c) ? ', safe in a finished row' : ''}` : 'empty';
     api.toast(CORNERS.includes(c) ? 'Free corner: it counts for every team' : `${cardText(v.board[c])}: ${on}`);
@@ -360,8 +366,8 @@ GN.register('khamsa', (root, api) => {
     if (!v.hand) { put('side', side, st + (isScreen() ? '' : '<div class="km-hand"><small style="color:var(--muted)">You\'re watching. You\'ll be dealt in when the next game starts.</small></div>')); return; }
     const card = (k, i) => {
       const jack = isJack(k), what = isWild(k) ? 'Wild' : 'Remove';
-      const cls = `${ink(k)} ${jack ? `jack ${isWild(k) ? 'wild' : 'remove'}` : ''} ${sel === i ? 'on' : ''} ${v.dead[i] ? 'dead' : ''} ${newCard === i ? 'fresh' : ''}`;
-      return `<button class="km-card ${cls}" data-i="${i}" aria-pressed="${sel === i}" aria-label="${cardWords(k)}${jack ? (isWild(k) ? ', wild' : ', removes a chip') : v.dead[i] ? ', can\'t be played' : ''}"><b>${RANKS[rankOf(k)]}</b>${icon(SUITS[suitOf(k)])}${jack ? `<span class="fx">${icon(isWild(k) ? 'star' : 'cross')}</span><em>${what}</em>` : ''}</button>`;
+      const cls = `${ink(k)} ${jack ? `jack ${isWild(k) ? 'wild' : 'remove'}` : ''} ${sel === i ? 'on' : ''} ${v.dead[i] ? 'dead' : ''} ${newCard === i ? 'fresh' : ''} ${ringed() === i ? 'new' : ''}`;
+      return `<button class="km-card ${cls}" data-i="${i}" aria-pressed="${sel === i}" aria-label="${cardWords(k)}${jack ? (isWild(k) ? ', wild' : ', removes a chip') : v.dead[i] ? ', can\'t be played' : ''}${ringed() === i ? ', new' : ''}"><b>${RANKS[rankOf(k)]}</b>${icon(SUITS[suitOf(k)])}${jack ? `<span class="fx">${icon(isWild(k) ? 'star' : 'cross')}</span><em>${what}</em>` : ''}</button>`;
     };
     put('side', side, `${st}<div class="km-hand ${myTurn() ? '' : 'wait'} ${slim(v.hand.length) ? 'slim' : ''}">${v.hand.map(card).join('')}</div>`);
   }
@@ -485,10 +491,10 @@ GN.register('khamsa', (root, api) => {
       if (!v.board) { sel = aim = -1; render(); return; }
       const same = !!prev && prev.game === v.game && !!prev.board;
       const moved = same && !!v.last && (!prev.last || prev.last.n !== v.last.n);
-      if (!same) { sel = aim = -1; newCard = -1; }
+      if (!same) { sel = aim = -1; newCard = -1; noticed = false; } // (nothing is new at the start of a game)
       else if (v.hand) {
         // keep the card you picked, unless it has just been played or swapped
-        if (moved && v.last.seat === v.seat) { sel = aim = -1; newCard = v.fresh; } else if (picked() !== hadCard) sel = aim = -1;
+        if (moved && v.last.seat === v.seat) { sel = aim = -1; newCard = v.fresh; noticed = v.last.kind === 'pass'; } else if (picked() !== hadCard) sel = aim = -1;
         if (moved && v.last.seat !== v.seat) newCard = -1;
         if (aim >= 0 && !squaresFor(picked()).includes(aim)) aim = -1; // someone took that square first
       }
