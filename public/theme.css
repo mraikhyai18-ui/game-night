@@ -87,14 +87,28 @@ input::placeholder { color: var(--muted); }
 /* room */
 #bar { background: var(--panel); border-bottom: 2.5px solid var(--ink); }
 #bar .t { font-weight: 700; font-size: 18px; }
+#bar .code { font-family: inherit; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 5px; } body.tv #bar .code { pointer-events: none; }
+@media (max-width: 350px) { #bar .code { padding: 5px 7px; letter-spacing: .06em; } #bar .code::before { display: none; } }
+#bar .code::before { content: ''; width: 13px; height: 13px; background: currentColor; -webkit-mask: var(--qr) center / contain no-repeat; mask: var(--qr) center / contain no-repeat; --qr: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3E%3Cpath d='M0 0h6v6H0zm1.5 1.500v3h3v-3zM7 0h6v6H7zm1.500 1.500v3h3v-3zM0 7h6v6H0zm1.500 1.500v3h3v-3zM7 7h2v2H7zm4 0h2v2h-2zM9 9h2v2H9zm-2 2h2v2H7zm4 0h2v2h-2z' fill-rule='evenodd'/%3E%3C/svg%3E"); }
 #bar .code, body.tv #bar .code { border: 2px solid var(--ink); color: var(--dark); background: #ffd23f; font-weight: 700; border-radius: 10px; }
 #leave { box-shadow: 0 3px 0 var(--ink); }
 #away { border: 2px solid var(--ink); }
 #hold .box, #ask .box { border: 2.5px solid var(--ink); box-shadow: 0 5px 0 var(--ink), inset 0 0 0 1.5px rgba(255,255,255,.16); }
 #panel { background: rgba(27,21,51,.97); color: #fff; }
 #panel h2 { font-size: 28px; font-weight: 700; }
-#panel .codeBig { font-size: 52px; font-weight: 700; color: #ffd23f; -webkit-text-stroke: 2.5px var(--ink); text-shadow: 0 5px 0 var(--ink); }
-#panel .link { color: var(--muted); }
+#panel h2 .ic { display: inline-block; margin-right: 2px; }
+/* how others join: a QR code to scan and the room code. A tap makes it big */
+.joincard { display: flex; align-items: center; gap: 16px; width: 100%; margin: 12px 0 2px; padding: 9px 16px 9px 9px; border: 2.5px solid var(--ink); border-radius: 24px; background: #fff; color: var(--dark); box-shadow: 0 5px 0 var(--ink); font: inherit; text-align: left; cursor: pointer; transition: transform .08s, box-shadow .08s; }
+.joincard:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
+.joincard .qr { flex: none; width: min(46%, 168px); aspect-ratio: 1; border-radius: 12px; } .joincard .qr.none { background: #e9e5f6; }
+.joincard > span:last-child { min-width: 0; line-height: 1.15; }
+.joincard b { display: block; font-size: clamp(19px, 6vw, 24px); font-weight: 700; } .joincard small { display: block; margin-top: 8px; font-size: 14px; font-weight: 600; opacity: .75; }
+.joincard strong { display: block; font-size: clamp(31px, 10.5vw, 42px); font-weight: 700; letter-spacing: .07em; line-height: 1.1; color: #d31560; } .joincard i { display: block; margin-top: 8px; font-style: normal; font-size: 13px; font-weight: 600; opacity: .6; }
+.qrbig { text-align: center; } .qrbig .qr { display: block; width: min(100%, 300px, calc(100vh - 262px)); aspect-ratio: 1; margin: 0 auto 12px; border: 2.5px solid var(--ink); border-radius: 20px; background: #fff; }
+.qrbig .btn.block { margin-bottom: 8px; } #ask .qrbig .row .btn { flex: 1; margin: 0; padding: 10px; }
+@media (max-height: 480px) and (orientation: portrait) { .qrbig h2 { display: none; } }
+.qrbig strong { display: block; font-size: 46px; font-weight: 700; letter-spacing: .1em; padding-left: .1em; line-height: 1.15; color: #ffd23f; } .qrbig p b { color: #fff; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+@media (orientation: landscape) and (max-height: 520px) { #ask .box:has(.qrbig) { max-width: 620px; } .qrbig { display: flex; align-items: center; gap: 18px; text-align: left; } .qrbig .qr { flex: none; width: min(46%, calc(100vh - 72px)); margin: 0; } .qrbig > div { flex: 1; min-width: 0; } .qrbig strong { font-size: 34px; padding: 0; } #ask .qrbig p { margin: 4px 0 10px; } }
 #panel li { border: 2.5px solid var(--ink); background: var(--panel); box-shadow: 0 3px 0 var(--ink); color: #fff; border-radius: 16px; font-weight: 600; }
 #panel li .tag { color: var(--muted); font-weight: 600; }
 #panel li .x { border: 2px solid var(--ink); color: #fff; background: var(--panel-2); }

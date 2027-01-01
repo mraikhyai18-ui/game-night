@@ -51,17 +51,38 @@ body.tv.tvlobby #bar { display:none; }
 `;
   let styled = false;
   const AV = ['#ce1126', '#2f80ed', '#16a085', '#f39c12', '#8e44ad', '#d35400', '#2c3e50', '#c0392b'];
-  const isLocalHost = () => /^(localhost|127\.|\[?::1\]?$)/.test(location.hostname);
-  let info = null, infoP = null; // where phones should connect, from the server (shared by all games)
 
-  function qrSvg(text) {
+  // ---------- where phones go to join, and the QR code for it (the big screen and every phone's lobby use these) ----------
+  const isLocalHost = () => /^(localhost|127\.|\[?::1\]?$)/.test(location.hostname);
+  let info = null, infoP = null, ipIdx = 0;
+  try { ipIdx = Number(localStorage.getItem('gn-ip')) || 0; } catch {}
+  // A page opened as http://localhost can't put "localhost" in a QR code (each phone would open itself), so ask the
+  // server for this computer's Wi-Fi address, and draw again once it's known.
+  function findAddress(redraw) {
+    if (!isLocalHost() || info) return;
+    if (!infoP) infoP = fetch('/api/info').then((r) => r.json()).catch(() => ({ ips: [], port: location.port })).then((j) => { info = j; });
+    infoP.then(redraw);
+  }
+  function joinHost() {
+    if (!isLocalHost()) return { host: location.host };
+    if (!info) return { host: null };
+    if (!info.ips.length) return { host: null, warn: 'This computer doesn\'t seem to be on Wi-Fi or Ethernet, so phones can\'t reach it. Connect it to the same network as the phones and reload.' };
+    const ip = info.ips[ipIdx % info.ips.length];
+    const port = location.port || info.port;
+    return { host: port && port !== '80' ? `${ip}:${port}` : ip, many: info.ips.length > 1 };
+  }
+  const joinUrl = (code) => { const { host } = joinHost(); return host ? `${isLocalHost() ? 'http:' : location.protocol}//${host}/?room=${code}` : ''; }; // (online it's https)
+  function nextAddress() { ipIdx++; try { localStorage.setItem('gn-ip', String(ipIdx % ((info && info.ips.length) || 1))); } catch {} }
+
+  function qrSvg(text, attrs = 'class="tvl-qr" id="tvQr"') {
     if (typeof qrcode !== 'function') return '';
     const q = qrcode(0, 'M'); q.addData(text); q.make();
     const n = q.getModuleCount(), pad = 3;
     let d = '';
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + pad} ${r + pad}h1v1h-1z`;
-    return `<svg class="tvl-qr" id="tvQr" viewBox="0 0 ${n + pad * 2} ${n + pad * 2}" shape-rendering="crispEdges" role="img" aria-label="QR code to join"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#120914"/></svg>`;
+    return `<svg ${attrs} viewBox="0 0 ${n + pad * 2} ${n + pad * 2}" shape-rendering="crispEdges" role="img" aria-label="QR code to join"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#120914"/></svg>`;
   }
+  GN.joining = { find: findAddress, host: joinHost, url: joinUrl, next: nextAddress, qr: qrSvg };
 
   GN.screenLobby = (api, opts) => {
     if (!styled) { const s = document.createElement('style'); s.textContent = CSS; document.head.append(s); styled = true; }
@@ -69,22 +90,8 @@ body.tv.tvlobby #bar { display:none; }
     const theme = { ink: '#2a0a10', shadow: '#8d0b1a', accent: '#ce1126', soft: '#f3c6cc', mute: '#6b2a35', logo2: '#ffb3bd', faint: '#9a5560', ...(opts.theme || {}) };
     const vars = Object.entries(theme).map(([k, v]) => `--tvl-${k}:${v}`).join(';');
     const isScreen = () => document.body.classList.contains('tv');
-    let ipIdx = 0, seen = new Set();
-    try { ipIdx = Number(localStorage.getItem('gn-ip')) || 0; } catch {}
-    // A screen opened as http://localhost can't put "localhost" in the QR (each phone would open
-    // itself), so ask the server for this computer's Wi-Fi address.
-    if (isScreen() && isLocalHost()) {
-      if (!infoP) infoP = fetch('/api/info').then((r) => r.json()).catch(() => ({ ips: [], port: location.port })).then((j) => { info = j; });
-      infoP.then(() => opts.rerender && opts.rerender());
-    }
-    function joinHost() {
-      if (!isLocalHost()) return { host: location.host };
-      if (!info) return { host: null };
-      if (!info.ips.length) return { host: null, warn: 'This computer doesn\'t seem to be on Wi-Fi or Ethernet, so phones can\'t reach it. Connect it to the same network as the phones and reload.' };
-      const ip = info.ips[ipIdx % info.ips.length];
-      const port = location.port || info.port;
-      return { host: port && port !== '80' ? `${ip}:${port}` : ip, many: info.ips.length > 1 };
-    }
+    let seen = new Set();
+    if (isScreen()) findAddress(() => opts.rerender && opts.rerender());
     function html() {
       const room = api.room;
       if (!room) return '';
@@ -92,7 +99,7 @@ body.tv.tvlobby #bar { display:none; }
       const seated = room.members.filter((m) => m.seat >= 0);
       const vip = room.members.find((m) => m.id === room.host);
       const jh = joinHost();
-      const url = jh.host ? `${isLocalHost() ? 'http:' : location.protocol}//${jh.host}/?room=${room.code}` : ''; // (online it's https)
+      const url = joinUrl(room.code);
       let slots = '';
       for (let i = 0; i < max; i++) {
         const m = seated[i];
@@ -140,7 +147,7 @@ body.tv.tvlobby #bar { display:none; }
     // handles the lobby's own buttons; returns true if it did
     function click(act) {
       if (act === 'exit') { api.leave(); return true; }
-      if (act === 'ip') { ipIdx++; try { localStorage.setItem('gn-ip', String(ipIdx % ((info && info.ips.length) || 1))); } catch {} opts.rerender && opts.rerender(); return true; }
+      if (act === 'ip') { nextAddress(); opts.rerender && opts.rerender(); return true; }
       if (act === 'fs') { try { document.documentElement.requestFullscreen().then(() => opts.rerender && opts.rerender()).catch(() => {}); } catch {} return true; }
       return false;
     }

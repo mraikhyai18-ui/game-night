@@ -55,7 +55,8 @@ The whole suite uses one style, **Sticker Pop (dark)**, in `public/theme.css`: d
 
 ## Playing
 
-- Pick a game → **Quick match** (joins anyone waiting for that game) or **Private room** (gives a 4-letter code to share). Open tables also show on the home screen.
+- Pick a game → **Quick match** (joins anyone waiting for that game) or **Private room** (friends join with its QR code, link or 4-letter code). Open tables also show on the home screen.
+- **The QR code:** every waiting room shows it. Tap it to make it big for people across the table, or to send the link. Once the game has started, a tap on the room code in the top corner shows it again.
 - **Joining by link or QR code:** it opens a page with only that game on it: who's already in, a box for your name and one button. Your phone remembers the name for next time. Opening the link again in a browser that's already playing offers that seat back (*Play here*); *I'm someone else* brings up the name box for a second person.
 - 2-player games start as soon as the second person joins. Quick Draw, Kithba, Nukta, Khamsa, Shilla and Jibna have a lobby; the 👑 host taps **Start**.
 - **Game length:** in games that have rounds, the host picks how long a game lasts. They choose it in the lobby, or on the end screen before *Play again* or *Rematch*. Everyone else, and the TV, sees the choice. It can't be changed mid-game.

@@ -248,8 +248,9 @@ window.GN = (() => {
       case 'said': chat().said(m); break;
       case 'unsaid': chat().unsaid(m); break;
       case 'v': {
-        const prev = view;
+        const prev = view, before = prev && ['lobby', 'waiting'].includes(prev.phase);
         view = m;
+        if (asked === 'qr' && before && !['lobby', 'waiting'].includes(m.phase)) closeAsk(); // the last one has scanned it, and the game has begun
         if (current) current.update(view, prev);
         renderPanel(); // after the game has seen the view (it may draw its own lobby)
         if (down) { down = 0; drawAway(); } // properly back: the game is on the screen again
@@ -504,7 +505,6 @@ window.GN = (() => {
     const key = JSON.stringify([room.members.map(({ left, ...m }) => m), room.host, phase, me, extra, roster, room.settings]);
     if (key === panelKey) return;
     panelKey = key;
-    const link = `${location.host}/?room=${room.code}`;
     const canStart = meta.hostStart && players.length >= meta.min;
     let action = '';
     if (meta.hostStart) {
@@ -520,11 +520,8 @@ window.GN = (() => {
     }
     const li = (m) => `<li>${m.id === room.host && meta.hostStart ? '👑' : m.bot ? '' : '•'} ${esc(m.name)}${m.id === me ? ' <b>(you)</b>' : ''}<span class="tag">${m.bot ? 'computer' : m.tv ? 'big screen' : m.away ? '💤 away' : m.seat >= 0 ? 'playing' : 'watching'}</span>${m.bot && room.host === me ? `<button class="x" data-rm="${m.id}" aria-label="Remove">✕</button>` : api.outBtn(m)}</li>`;
     $('panelBox').innerHTML = `
-      <div class="big">${meta.icon}</div>
-      <h2>${meta.hostStart ? 'Lobby' : 'Waiting for an opponent'}</h2>
-      <div class="hint">Others join with code</div>
-      <div class="codeBig">${esc(room.code)}</div>
-      <div class="link">or open ${esc(link)}</div>
+      <h2><span class="ic">${meta.icon}</span> ${meta.hostStart ? 'Lobby' : 'Waiting for an opponent'}</h2>
+      ${joinCard()}
       ${roster}
       ${roster && !watchers.length ? '' : `<ul>${roster ? '' : players.map(li).join('')}${watchers.map(li).join('')}</ul>`}
       ${extra}
@@ -536,9 +533,34 @@ window.GN = (() => {
     if (sb) sb.onclick = () => { audio.unlock(); api.send({ a: 'start' }); };
     const ab = $('addBot');
     if (ab) ab.onclick = () => rawSend({ t: 'bot', op: 'add' });
-    $('panelBox').onclick = (e) => { if (current && current.panelClick) current.panelClick(e); };
+    $('panelBox').onclick = (e) => { if (e.target.closest('[data-qr]')) openQr(); else if (current && current.panelClick) current.panelClick(e); };
     $('panelBox').querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => rawSend({ t: 'bot', op: 'remove', id: Number(b.dataset.rm) }); });
   }
+
+  // ---------- how others get in: a QR code to scan, in every lobby. During a game, a tap on the room code shows it ----------
+  const redrawJoin = () => { panelKey = ''; renderPanel(); if (asked === 'qr') openQr(); }; // this computer's address is known now, or another one was picked
+  function joinCard() {
+    const url = GN.joining.url(room.code);
+    GN.joining.find(redrawJoin);
+    return `<button class="joincard" type="button" data-qr aria-label="Show the QR code big">${url ? GN.joining.qr(url, 'class="qr"') : '<span class="qr none"></span>'}
+      <span><b>Scan to join</b><small>or type this code</small><strong>${esc(room.code)}</strong><i>Tap to make it big</i></span></button>`;
+  }
+  function openQr() {
+    if (!room) return;
+    const { host, warn, many } = GN.joining.host(), url = GN.joining.url(room.code), full = room.members.filter((m) => m.seat >= 0).length >= room.meta.max;
+    GN.joining.find(redrawJoin);
+    ask(`<div class="qrbig">${url ? GN.joining.qr(url, 'class="qr"') : ''}<div><h2>Scan to join</h2><strong>${esc(room.code)}</strong>
+      <p>${warn ? esc(warn) : host ? `Or open <b>${esc(host)}</b> and type the code.` : 'Looking for this computer\'s address…'}${full ? ' All the seats are taken, so new people watch.' : ''}</p>
+      ${many ? '<button class="btn block" data-a="ip">Phones can\'t connect? Try another address</button>' : ''}
+      <div class="row">${url && (navigator.share || navigator.clipboard) ? `<button class="btn primary" data-a="send">${navigator.share ? 'Send link' : 'Copy link'}</button>` : ''}<button class="btn" data-a="">Close</button></div></div></div>`, async (a) => {
+      if (a === 'ip') { GN.joining.next(); redrawJoin(); return; }
+      if (a !== 'send') { closeAsk(); return; }
+      const g = games.find((x) => x.id === (room && room.game)) || { name: 'the game' };
+      if (navigator.share) { navigator.share({ title: 'LAN Game Night', text: `Join me in ${g.name}`, url }).catch(() => {}); return; } // (they may change their mind)
+      try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { toast(url); }
+    }, 'qr');
+  }
+  $('roomCode').onclick = () => openQr();
 
   // ---------- home ----------
   // The card at the top: why you're back here, or a seat that's still being kept for this phone
