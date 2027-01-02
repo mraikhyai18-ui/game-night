@@ -264,7 +264,7 @@ The host computer runs the physics on a background thread and sends every phone 
 ## Files
 
 - `server.js`: web server, rooms, seats, spectators, and keeping seats for phones that drop out
-- `games/*.js`: rules for each game (one file each, no networking inside); `cornhole-physics.js` is the bag/board simulation, and `away.js` how long games wait for someone who's away
+- `games/*.js`: rules for each game (one file each, no networking inside); `cornhole-physics.js` is the bag/board simulation (`cornhole-worker.js` runs it in the background, and practises when the first table opens so that the first throws aren't slow), and `away.js` how long games wait for someone who's away
 - `public/vendor/three.module.min.js`: three.js (MIT, see `three.LICENSE.txt`) for the 3D cornhole view, served locally
 - `public/`: the phone app (`shell.js` is the menu/lobby; `public/games/*.js` draws each game)
 - `public/games/cornhole-arena.js`: the arena Cornhole is played in (board, bags, lights, LED boards, crowd); `cornhole.js` next to it is the camera, the aiming and the score

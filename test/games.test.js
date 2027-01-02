@@ -410,6 +410,28 @@ test('cornhole: physics soak — valid states, no NaN, bags never deeply overlap
   }
 });
 
+test('cornhole: the physics thread practises by itself before the first throw. Real throws go first and come out exactly as without it', async () => {
+  const { Worker } = require('worker_threads'), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const w = new Worker(require('path').join(__dirname, '../games/cornhole-worker.js'), { stderr: true }), heard = [];
+  let trouble = '', answer;
+  w.stderr.on('data', (d) => { trouble += d; });
+  w.on('message', (m) => { heard.push(m.id); answer(m); });
+  try {
+    let bags = [], pile = 0;
+    // two straight away, in the middle of the practice, and two once it's over
+    for (const [id, p, aim, h, wait] of [[1, 0.37, 0.01, 0.5, 0], [2, 0.76, 0.012, 0, 60], [3, 0.43, -0.002, 0.3, 1500], [4, 0.5, 0, 0.2, 0]]) {
+      await sleep(wait);
+      const bag = { id: id - 1, by: id % 2 }, rand = [0.2 * id, 0.5, 0.9], seq = rand.slice(), n = { n: pile };
+      const want = PH.simulateThrow(bags, bag, p, aim, h, () => seq.shift(), n);
+      const got = await new Promise((r) => { answer = r; w.postMessage({ id, bags, bag, p, aim, h, rand, pile }); });
+      assert.deepEqual(got, { id, ok: true, res: want, pile: n.n }, `throw ${id}`);
+      bags = want.bags; pile = n.n;
+    }
+    assert.deepEqual(heard, [1, 2, 3, 4], 'nobody hears of the practice');
+    assert.equal(trouble, '');
+  } finally { await w.terminate(); }
+});
+
 function cornholeGame(rng = zero) {
   const room = fakeRoom(2, 2);
   const g = cornhole.create(room, { rng, sync: true });
