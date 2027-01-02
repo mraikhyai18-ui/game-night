@@ -299,6 +299,15 @@ test('cornhole: regulation dimensions', () => {
   assert.equal(PH.BAG.N * PH.BAG.SP, 6, 'bags are 6" square');
 });
 
+test('cornhole: the arena is only pictures: a module that has to be handed three.js and the board, and never talks to the host', async () => {
+  const arena = await import('../public/games/cornhole-arena.js');
+  assert.equal(typeof arena.default, 'function'); assert.match(arena.LOOK.background, /^#[0-9a-f]{6}$/);
+  const code = require('fs').readFileSync(require('path').join(__dirname, '../public/games/cornhole-arena.js'), 'utf8');
+  assert.doesNotMatch(code, /^\s*import\s/m); assert.doesNotMatch(code, /api\.|WebSocket|fetch\(|\.send\(/);
+  const screen = require('fs').readFileSync(require('path').join(__dirname, '../public/games/cornhole.js'), 'utf8'), used = new Set([...screen.matchAll(/\barena\.(?!js\b)([a-z]+)/g)].map((m) => m[1]));
+  for (const f of used) assert.match(code, new RegExp(`[ ,{]${f}(\\(|:|,)`), `the arena has ${f}`);
+});
+
 test('cornhole: a bag at rest on the sloped board does not creep', () => {
   const b = settledBag(0, 0, 0, 340);
   const w = PH.World.fromBags([b]); w.bags[0].awake = true;

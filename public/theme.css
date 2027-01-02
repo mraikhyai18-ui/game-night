@@ -192,13 +192,3 @@ body .kb .kb-qcat { background: rgba(0,0,0,.3); border: 2px solid var(--ink); }
 body .tvl-join { border: 3px solid var(--ink); box-shadow: 0 10px 0 var(--ink), inset 0 0 0 2px rgba(0,0,0,.06); }
 body .tvl-slot { border: 3px solid var(--ink); box-shadow: 0 6px 0 var(--ink), inset 0 0 0 2px rgba(255,255,255,.25); }
 body .tvl-slot.empty { border: 3px dashed rgba(255,255,255,.2); box-shadow: none; }
-
-/* ---------- Cornhole: sticker score bar and panels over the yard ---------- */
-body .ch { font-family: Fredoka, system-ui; }
-body .ch .ch-hud { background: var(--panel); border-bottom: 2.5px solid var(--ink); }
-body .ch .ch-pl b { font-weight: 700; }
-body .ch .ch-bags i { outline: 1.5px solid var(--ink); }
-body .ch .ch-traj, body .ch .ch-tally { background: rgba(44,36,82,.94); border: 2.5px solid var(--ink); box-shadow: 0 5px 0 var(--ink), var(--rim); border-radius: 18px; }
-body .ch .ch-cam { background: var(--panel); border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink), var(--rim); font-weight: 700; }
-body .ch .ch-hs .tk i { border: 2px solid var(--ink); }
-body .ch .ch-status, body .ch .ch-call { font-weight: 700; }

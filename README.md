@@ -253,6 +253,8 @@ Regulation sizes: 2×4 ft board, top 4" high at the front and 12" at the back, 6
 
 The host computer runs the physics on a background thread and sends every phone the same recorded motion, so everyone sees the identical throw.
 
+**The arena:** the big final, indoors. The LED boards behind the board show your names, the score and what has just happened; they turn down while you aim. Red bags have a sun on them and blue bags a diamond, so you can tell them apart without the colours. All of it is drawn in code, with no picture files, and none of it touches the physics. A phone that can't keep up gets a simpler picture by itself (less sharp, then without the beams of light), and between throws a phone draws 30 pictures a second instead of 60 to save its battery.
+
 ## Fairness on Wi-Fi
 
 - The host runs every game, so phones can't cheat (Battleship never sends your enemy's ship positions to your phone).
@@ -265,6 +267,7 @@ The host computer runs the physics on a background thread and sends every phone 
 - `games/*.js`: rules for each game (one file each, no networking inside); `cornhole-physics.js` is the bag/board simulation, and `away.js` how long games wait for someone who's away
 - `public/vendor/three.module.min.js`: three.js (MIT, see `three.LICENSE.txt`) for the 3D cornhole view, served locally
 - `public/`: the phone app (`shell.js` is the menu/lobby; `public/games/*.js` draws each game)
+- `public/games/cornhole-arena.js`: the arena Cornhole is played in (board, bags, lights, LED boards, crowd); `cornhole.js` next to it is the camera, the aiming and the score
 - `nettest.js` / `nettest.bat`: connection doctor
 - `games/kithba-questions.js`, `games/kithba-questions-more.js`, `games/kithba-categories.js`: the built-in questions (Bahrain, then the other categories), with sources
 - `games/nukta.js`, `games/nukta-prompts.js`, `games/nukta-prompts-more.js`, `games/nukta-categories.js`: Nukta rules, prompts and categories
@@ -277,7 +280,7 @@ The host computer runs the physics on a background thread and sends every phone 
 - `games/kithba-store.js`, `admin.js`, `public/admin.html`: your questions, the admin API and page
 - `public/vendor/qrcode.js`: QR code generator (Kazuhiko Arase, MIT)
 - `data/` (created on first run): your questions, what's been played, and the admin PIN — back this folder up if you care about your questions
-- `test/`: `npm test` (Node 22+) runs 179 rule, physics, AI, admin, chat and multiplayer tests
+- `test/`: `npm test` (Node 22+) runs 180 rule, physics, AI, admin, chat and multiplayer tests
 
 ## Adding a game
 
